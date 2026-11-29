@@ -155,6 +155,8 @@ export async function POST(request: Request): Promise<Response> {
           lastServoState: payload.servoState,
           lastSeenAt: recordedAt,
         },
+        // D5 consume-once + acknowledge on next telemetry; no servo re-trigger every polling.
+        $unset: { desiredServoTriggerAt: "" },
       },
     );
 

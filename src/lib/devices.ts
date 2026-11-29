@@ -19,6 +19,8 @@ export type DeviceDocument = {
   apiKeyHash?: string;
   mode?: DeviceMode;
   desiredPumpState?: boolean;
+  /** One-shot servo command timestamp; server clears on next telemetry ack. */
+  desiredServoTriggerAt?: Date | string | number | null;
   createdAt?: Date;
   lastSeenAt?: Date | string | null;
   /** Latest telemetry snapshot (`PANDUAN.md` §5.1); server-set, optional. */

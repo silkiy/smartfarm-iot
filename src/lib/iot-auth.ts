@@ -12,6 +12,17 @@ const deviceDocumentSchema = z.object({
   ownerId: z.string().trim().min(1),
   mode: z.enum(["AUTO", "MANUAL"]).optional(),
   desiredPumpState: z.boolean().optional(),
+  /** One-shot servo command timestamp (`PANDUAN.md` §5.1), not auth secret. */
+  desiredServoTriggerAt: z.union([z.date(), z.string(), z.number(), z.null()]).optional(),
+  /** Latest telemetry snapshot for fail-safe + control, not auth secret. */
+  lastWaterDistanceCm: z.number().optional(),
+  lastSoilMoisturePct: z.number().optional(),
+  lastPumpState: z.enum(["ON", "OFF"]).optional(),
+  lastServoState: z.enum(["TERBUKA", "TERTUTUP"]).optional(),
+  lastSeenAt: z.union([z.date(), z.string(), z.null()]).optional(),
+  name: z.string().optional(),
+  macAddress: z.string().optional(),
+  createdAt: z.date().optional(),
 });
 
 /** Read `x-api-key`; header trimmed; never log/return. */
