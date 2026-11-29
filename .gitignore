@@ -41,3 +41,5 @@ firmware/**/config.h
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+desain/
