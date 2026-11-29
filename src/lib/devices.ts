@@ -3,6 +3,12 @@ import { computeDeviceStatus, type DeviceStatus } from "@/lib/device-status";
 
 export type DeviceMode = "AUTO" | "MANUAL";
 
+/** ESP32 pump actual state (`ON`/`OFF`). */
+export type PumpState = "ON" | "OFF";
+
+/** ESP32 servo actual state (`TERBUKA`/`TERTUTUP`). */
+export type ServoState = "TERBUKA" | "TERTUTUP";
+
 /** MongoDB `devices` document. `apiKeyHash` never leaves the server. */
 export type DeviceDocument = {
   _id?: ObjectId;
@@ -15,6 +21,11 @@ export type DeviceDocument = {
   desiredPumpState?: boolean;
   createdAt?: Date;
   lastSeenAt?: Date | string | null;
+  /** Latest telemetry snapshot (`PANDUAN.md` §5.1); server-set, optional. */
+  lastWaterDistanceCm?: number;
+  lastSoilMoisturePct?: number;
+  lastPumpState?: PumpState;
+  lastServoState?: ServoState;
 };
 
 /** Safe device view for lists; `apiKeyHash` is never included. */
