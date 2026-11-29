@@ -132,7 +132,7 @@ describe("POST /api/iot/telemetry", () => {
 
     const [filter, update] = updateOne.mock.calls[0] as [
       Record<string, unknown>,
-      { $set: Record<string, unknown> },
+      { $set: Record<string, unknown>; $unset?: Record<string, unknown> },
     ];
     expect(filter).toEqual({ deviceId: "rak-1", ownerId: "user-1" });
     expect(update.$set.lastWaterDistanceCm).toBe(10);
@@ -142,6 +142,7 @@ describe("POST /api/iot/telemetry", () => {
     expect(update.$set.lastSeenAt).toEqual(telemetry.recordedAt);
     expect(update.$set.ownerId).toBeUndefined();
     expect(update.$set.apiKeyHash).toBeUndefined();
+    expect(update.$unset).toEqual({ desiredServoTriggerAt: "" }); // D5 ack next telemetry
   });
 
   it("clamps waterLevelPct to 0-100 using TANK_FULL_CM=5 and TANK_EMPTY_CM=15", async () => {
