@@ -65,9 +65,9 @@ Membangun ulang (*clean build*) platform IoT *multi-user* untuk monitoring dan o
 - [x] **Task 1:** Inisialisasi proyek Next.js 16 (TypeScript strict, Tailwind CSS, Vitest/test runner)
 - [x] **Task 2:** Setup validasi env (Zod), koneksi singleton MongoDB, dan script pembuatan index
 - **Checkpoint 1 (Foundation):** `npm run build` & test env/DB koneksi lulus
-- [ ] **Task 3:** Fitur registrasi akun (`/register` + validasi Zod + hash password)
-- [ ] **Task 4:** Fitur login & sesi Auth.js v5 (`/login` + Credentials Provider + role session)
-- [ ] **Task 5:** Middleware proteksi `/dashboard/*` & helper otorisasi kepemilikan (`USER` vs `ADMIN`)
+- [x] **Task 3:** Fitur registrasi akun (`/register` + validasi Zod + hash password)
+- [x] **Task 4:** Fitur login & sesi Auth.js v5 (`/login` + Credentials Provider + role session)
+- [x] **Task 5:** Middleware proteksi `/dashboard/*` & helper otorisasi kepemilikan (`USER` vs `ADMIN`)
 - **Checkpoint 2 (Auth):** Alur register → login → proteksi rute berjalan normal
 
 ### Phase 2: Manajemen Perangkat (Multi-User Isolation)
@@ -115,8 +115,8 @@ Membangun ulang (*clean build*) platform IoT *multi-user* untuk monitoring dan o
 
 ## Open Questions (Perlu Konfirmasi Sebelum Task 10 / 13 / 15)
 
-1. **Rentang HC-SR04 `15–20 cm` & `< 5 cm`:** Apakah rentang `≤ 20 cm` diperlakukan sebagai Zona Aman penuh, dan jarak `< 5 cm` dianggap tandon penuh (aman)?
-2. **Tinggi Fisik Tandon:** Berapa jarak dasar/kosong tandon (`cm`) untuk menghitung `%` kapasitas air di kartu dashboard (Task 15)?
+1. ~~**Rentang HC-SR04 `15–20 cm` & `< 5 cm`:** Apakah rentang `≤ 20 cm` diperlakukan sebagai Zona Aman penuh, dan jarak `< 5 cm` dianggap tandon penuh (aman)?~~ **Terselesaikan (30 Nov 2026, user OPSI A):** `<5 cm` tandon penuh/blind spot aman tidak error; `15–20 cm` normal/aman sampai `≤20 cm`; safe `5–15`; `TANK_LOW>20`, `TANK_CRITICAL>25`, fail-safe `>25`, servo `>20–25`, siklus `≤25`.
+2. ~~**Tinggi Fisik Tandon:** Berapa jarak dasar/kosong tandon (`cm`) untuk menghitung `%` kapasitas air di kartu dashboard (Task 15)?~~ **Terselesaikan (29 Nov 2026, user):** `TANK_FULL_CM=5`; **`TANK_EMPTY_CM=15` global**; safe zone `5–15 cm`; `waterLevelPct=clamp((15-waterDistanceCm)/(15-5)*100,0,100)`.
 3. ~~**Rute Panel Admin:** Apakah `/dashboard/admin` atau `/admin`?~~ **Terselesaikan:** rute ditetapkan `/dashboard/admin` (konsisten dengan Task 20 di `todo.md` dan `PANDUAN.md` Bagian 7).
 
 ---
@@ -125,8 +125,10 @@ Membangun ulang (*clean build*) platform IoT *multi-user* untuk monitoring dan o
 
 | ID | Keputusan | Alasan / Konsekuensi |
 |---|---|---|
+| **D1** | **`<5 cm` tandon penuh / blind spot sensor, aman, tidak error; `15–20 cm` normal/aman sampai `≤20 cm`.** | User approval 30 Nov 2026 OPSI A. Safe zone `5–15`, `TANK_LOW >20–≤25`, `TANK_CRITICAL >25`, fail-safe `>25`, servo `>20–25`, siklus `≤25` tidak berubah. Tidak menulis servo/state machine di Task 10. `PANDUAN.md` §11.1 selaras rekomendasi; `AGENT.md` D1 statis memblokir tapi keputusan dicatat di `plan.md`. |
+| **D3** | **`TANK_FULL_CM=5`; `TANK_EMPTY_CM=15` global; safe zone `5–15 cm`.** `waterLevelPct=clamp((TANK_EMPTY_CM-waterDistanceCm)/(TANK_EMPTY_CM-TANK_FULL_CM)*100,0,100)`. | User approval 29 Nov 2026. `5–15 cm` safe zone; **tidak** mengubah `TANK_LOW` `>20–≤25`, `TANK_CRITICAL` `>25`, fail-safe `>25`, servo `>20–25`, siklus `≤25`. **D1 dijawab 30 Nov 2026:** `<5` aman tidak error; `15–20` normal `<=20`. Tidak mengubah skema DB; konstanta kode `src/lib/water-level.ts`. |
 | **D4** | **`bcryptjs`** (cost ≥ 12) untuk hash password. | Pure JS, tanpa kompilasi native, aman untuk build serverless Vercel. `argon2` ditolak karena risiko build native. |
 | **D11** | **Unit test + mock/inject** untuk kode yang menyentuh MongoDB (tanpa `mongodb-memory-server`, tanpa database test terpisah). Verifikasi nyata dilakukan manual via `scripts/ensure-indexes.ts`. | Menghindari dependency baru dan risiko salah sasaran ke cluster. Strategi integration test nyata (jika dibutuhkan) ditinjau ulang saat Task 9/10. |
 
-Masih terbuka: **D1, D2, D3, D5, D6, D8, D9, D10** (memblokir T10, T11, T13, T15, T16, T17, T19, T20, T21).
+Masih terbuka: **D2, D5, D6, D8, D9, D10** (memblokir T11, T13, T15, T16, T17, T19, T20, T21). **D1 dijawab 30 Nov 2026 (user OPSI A):** `<5 cm` tandon penuh/blind spot **aman, tidak error**; `15–20 cm` **normal/aman sampai `≤20 cm`**; safe `5–15`, `TANK_LOW>20`, `TANK_CRITICAL>25`, fail-safe `>25`, servo `>20–25`, siklus `≤25` tidak berubah. **D3 dijawab 29 Nov 2026:** `TANK_FULL_CM=5`, `TANK_EMPTY_CM=15` global, safe `5–15 cm`, `waterLevelPct=clamp((15-waterDistanceCm)/(15-5)*100,0,100)`.
 
