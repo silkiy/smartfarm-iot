@@ -1,26 +1,48 @@
 import { Suspense } from "react";
-import { AddDeviceForm } from "@/components/devices/AddDeviceForm";
+import type { Metadata } from "next";
+import { AddDeviceDialog } from "@/components/devices/AddDeviceDialog";
 import { DeviceList } from "@/components/devices/DeviceList";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { cardClass } from "@/components/ui/styles";
+import { cn } from "@/lib/cn";
+
+export const metadata: Metadata = { title: "Perangkat" };
+
+function DeviceListSkeleton() {
+  return (
+    <div className={cn(cardClass, "overflow-hidden")}>
+      <div className="h-11 border-b border-outline-variant bg-surface-container-low" />
+      {[0, 1, 2].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-4 border-b border-outline-variant px-4 py-4 last:border-0"
+          aria-hidden="true"
+        >
+          <div className="h-4 w-40 animate-pulse rounded bg-surface-container" />
+          <div className="h-4 w-28 animate-pulse rounded bg-surface-container" />
+          <div className="h-4 w-32 animate-pulse rounded bg-surface-container" />
+          <div className="ml-auto h-6 w-20 animate-pulse rounded-full bg-surface-container" />
+        </div>
+      ))}
+      <p role="status" className="sr-only">
+        Memuat daftar perangkat…
+      </p>
+    </div>
+  );
+}
 
 export default function DevicesPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold leading-tight">Perangkat</h1>
-        <p className="text-sm text-foreground/70">Daftarkan perangkat ESP32 Anda. Hanya perangkat milik Anda yang tampil.</p>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Perangkat ESP32 terdaftar"
+        description="Perangkat ditandai ONLINE bila telemetri diterima dalam 30 detik terakhir. Hanya perangkat milik akun Anda yang tampil di sini."
+        actions={<AddDeviceDialog />}
+      />
 
-      <section aria-labelledby="add-device" className="flex flex-col gap-4 rounded-md border border-line bg-surface p-5">
-        <h2 id="add-device" className="text-sm font-semibold">Tambah Perangkat</h2>
-        <AddDeviceForm />
-      </section>
-
-      <section aria-labelledby="device-list" className="flex flex-col gap-4">
-        <h2 id="device-list" className="text-sm font-semibold">Perangkat Saya</h2>
-        <Suspense fallback={<p className="text-sm text-foreground/70">Memuat perangkat…</p>}>
-          <DeviceList />
-        </Suspense>
-      </section>
-    </main>
+      <Suspense fallback={<DeviceListSkeleton />}>
+        <DeviceList />
+      </Suspense>
+    </div>
   );
 }

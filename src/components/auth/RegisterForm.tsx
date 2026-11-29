@@ -2,8 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ArrowRight, CircleAlert, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import { fieldClass, fieldLabelClass } from "@/components/ui/styles";
 
-type FieldName = "name" | "email" | "password";
+type FieldName = "name" | "email" | "password" | "confirm";
 type FieldErrors = Partial<Record<FieldName, string>>;
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -18,6 +22,9 @@ export function RegisterForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -28,6 +35,7 @@ export function RegisterForm() {
     if (!isValidEmail(email.trim())) errors.email = "Email tidak valid.";
     if (password.length < PASSWORD_MIN_LENGTH)
       errors.password = `Password minimal ${PASSWORD_MIN_LENGTH} karakter.`;
+    if (confirm !== password) errors.confirm = "Konfirmasi password tidak cocok.";
     return errors;
   }
 
@@ -68,93 +76,181 @@ export function RegisterForm() {
   const disabled = status === "submitting" || status === "success";
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5" aria-busy={disabled}>
-      <div className="flex flex-col gap-2">
-        <label htmlFor="name" className="text-sm font-medium text-foreground">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4" aria-busy={disabled}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="name" className={fieldLabelClass}>
           Nama
         </label>
-        <input
-          id="name"
-          name="name"
-          type="text"
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={disabled}
-          aria-invalid={Boolean(fieldErrors.name)}
-          aria-describedby={fieldErrors.name ? "name-error" : undefined}
-          className="rounded-md border border-line bg-surface px-3 py-2 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-        />
+        <div className="relative">
+          <User
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
+          />
+          <input
+            id="name"
+            name="name"
+            type="text"
+            autoComplete="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            disabled={disabled}
+            placeholder="Nama lengkap"
+            aria-invalid={Boolean(fieldErrors.name)}
+            aria-describedby={fieldErrors.name ? "name-error" : undefined}
+            className={cn(fieldClass, "pl-10")}
+          />
+        </div>
         {fieldErrors.name ? (
-          <p id="name-error" className="text-sm text-error">
+          <p id="name-error" className="text-xs font-medium text-error">
             {fieldErrors.name}
           </p>
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="email" className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="email" className={fieldLabelClass}>
           Email
         </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          disabled={disabled}
-          aria-invalid={Boolean(fieldErrors.email)}
-          aria-describedby={fieldErrors.email ? "email-error" : undefined}
-          className="rounded-md border border-line bg-surface px-3 py-2 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-        />
+        <div className="relative">
+          <Mail
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
+          />
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={disabled}
+            placeholder="operator@smartfarm.id"
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
+            className={cn(fieldClass, "pl-10")}
+          />
+        </div>
         {fieldErrors.email ? (
-          <p id="email-error" className="text-sm text-error">
+          <p id="email-error" className="text-xs font-medium text-error">
             {fieldErrors.email}
           </p>
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="password" className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="password" className={fieldLabelClass}>
           Password
         </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          disabled={disabled}
-          minLength={PASSWORD_MIN_LENGTH}
-          aria-invalid={Boolean(fieldErrors.password)}
-          aria-describedby={fieldErrors.password ? "password-error" : undefined}
-          className="rounded-md border border-line bg-surface px-3 py-2 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-        />
+        <div className="relative">
+          <Lock
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
+          />
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={disabled}
+            minLength={PASSWORD_MIN_LENGTH}
+            placeholder={`Minimal ${PASSWORD_MIN_LENGTH} karakter`}
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? "password-error" : "password-hint"}
+            className={cn(fieldClass, "pl-10 pr-11")}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((value) => !value)}
+            aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-on-surface-variant transition-colors duration-150 hover:bg-surface-container-low hover:text-on-surface"
+          >
+            {showPassword ? (
+              <EyeOff size={17} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </div>
         {fieldErrors.password ? (
-          <p id="password-error" className="text-sm text-error">
+          <p id="password-error" className="text-xs font-medium text-error">
             {fieldErrors.password}
           </p>
         ) : (
-          <p className="text-sm text-foreground/70">Minimal {PASSWORD_MIN_LENGTH} karakter.</p>
+          <p id="password-hint" className="text-xs text-on-surface-variant">
+            Minimal {PASSWORD_MIN_LENGTH} karakter.
+          </p>
         )}
       </div>
 
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="confirm-password" className={fieldLabelClass}>
+          Konfirmasi password
+        </label>
+        <div className="relative">
+          <ShieldCheck
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
+          />
+          <input
+            id="confirm-password"
+            name="confirm-password"
+            type={showConfirm ? "text" : "password"}
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            disabled={disabled}
+            placeholder="Ulangi password"
+            aria-invalid={Boolean(fieldErrors.confirm)}
+            aria-describedby={fieldErrors.confirm ? "confirm-error" : undefined}
+            className={cn(fieldClass, "pl-10 pr-11")}
+          />
+          <button
+            type="button"
+            onClick={() => setShowConfirm((value) => !value)}
+            aria-label={showConfirm ? "Sembunyikan konfirmasi password" : "Tampilkan konfirmasi password"}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-on-surface-variant transition-colors duration-150 hover:bg-surface-container-low hover:text-on-surface"
+          >
+            {showConfirm ? (
+              <EyeOff size={17} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Eye size={17} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        {fieldErrors.confirm ? (
+          <p id="confirm-error" className="text-xs font-medium text-error">
+            {fieldErrors.confirm}
+          </p>
+        ) : null}
+      </div>
+
       {formError ? (
-        <p role="alert" className="rounded-md border border-error bg-error/10 px-3 py-2 text-sm text-error">
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-error/25 bg-error-container px-3 py-2 text-sm text-on-error-container"
+        >
+          <CircleAlert size={16} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0" />
           {formError}
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={disabled}
-        className="rounded-md bg-accent px-4 py-2.5 font-medium text-accent-foreground transition-transform active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-      >
+      <Button type="submit" disabled={disabled} className="mt-1 w-full">
         {status === "submitting" ? "Membuat akun…" : "Buat akun"}
-      </button>
+        {status !== "submitting" ? (
+          <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
+        ) : null}
+      </Button>
 
       <p aria-live="polite" className="sr-only">
         {status === "success" ? "Akun berhasil dibuat. Mengarahkan ke halaman masuk." : ""}

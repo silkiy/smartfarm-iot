@@ -1,10 +1,15 @@
+import { Cpu } from "lucide-react";
 import { requireSession } from "@/lib/auth-guard";
-import { getDb } from "@/lib/db";
-import type { DeviceDocument } from "@/lib/devices";
-import { toDeviceListItem } from "@/lib/devices";
+import { listDevicesForOwner } from "@/lib/device-queries";
+import { formatRelativeTime } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import { DeviceActions } from "@/components/devices/DeviceActions";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { cardClass, monoClass } from "@/components/ui/styles";
 
-const DEVICES_COLLECTION = "devices";
+const headCellClass =
+  "px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-on-surface-variant";
 
 /**
  * Server Component listing ONLY the current user's devices
@@ -12,45 +17,65 @@ const DEVICES_COLLECTION = "devices";
  */
 export async function DeviceList() {
   const session = await requireSession();
-  const db = await getDb();
-
-  const docs = await db
-    .collection<DeviceDocument>(DEVICES_COLLECTION)
-    .find({ ownerId: session.id }, { projection: { apiKeyHash: 0, passwordHash: 0 } })
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .toArray();
-
-  const devices = docs.map((d) => toDeviceListItem(d));
+  const devices = await listDevicesForOwner(session.id);
 
   if (devices.length === 0) {
     return (
-      <p className="rounded-md border border-line bg-surface px-4 py-3 text-sm text-foreground/70">
-        Belum ada perangkat. Tambahkan perangkat di atas.
-      </p>
+      <EmptyState
+        icon={Cpu}
+        title="Belum ada perangkat"
+        description="Gunakan tombol Tambah perangkat di atas untuk mendaftarkan kontroler ESP32 pertama Anda."
+      />
     );
   }
 
   return (
-    <ul className="flex flex-col gap-3">
-      {devices.map((d) => (
-        <li key={d.id} className="flex flex-col gap-3 rounded-md border border-line bg-surface px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-sm font-medium text-foreground">{d.name ?? d.deviceId}</span>
-              <span className="truncate text-xs text-foreground/70">{d.deviceId} · {d.macAddress ?? "—"}</span>
-            </div>
-            <span
-              className={`shrink-0 rounded-md border px-2 py-1 text-xs font-medium ${
-                d.status === "ONLINE" ? "border-accent bg-accent/10 text-accent" : "border-line text-foreground/70"
-              }`}
+    <div className={cn(cardClass, "overflow-x-auto")}>
+      <table className="w-full min-w-[920px] border-collapse text-left">
+        <caption className="sr-only">Daftar perangkat ESP32 milik Anda</caption>
+        <thead className="border-b border-outline-variant bg-surface-container-low">
+          <tr>
+            <th scope="col" className={headCellClass}>Nama perangkat</th>
+            <th scope="col" className={headCellClass}>ID perangkat</th>
+            <th scope="col" className={headCellClass}>MAC address</th>
+            <th scope="col" className={headCellClass}>Status</th>
+            <th scope="col" className={headCellClass}>Terakhir terlihat</th>
+            <th scope="col" className={cn(headCellClass, "text-right")}>Aksi</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-outline-variant">
+          {devices.map((device) => (
+            <tr
+              key={device.id}
+              className="transition-colors duration-150 hover:bg-surface-container-low/60"
             >
-              {d.status}
-            </span>
-          </div>
-          <DeviceActions deviceId={d.deviceId} name={d.name ?? d.deviceId} />
-        </li>
-      ))}
-    </ul>
+              <td className="px-4 py-3.5">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium text-on-surface">
+                    {device.name ?? device.deviceId}
+                  </span>
+                  <span className="text-[11px] text-on-surface-variant">Mode {device.mode}</span>
+                </div>
+              </td>
+              <td className={cn("px-4 py-3.5", monoClass, "text-xs")}>{device.deviceId}</td>
+              <td className={cn("px-4 py-3.5", monoClass, "text-xs")}>
+                {device.macAddress ?? "—"}
+              </td>
+              <td className="px-4 py-3.5">
+                <Badge tone={device.status === "ONLINE" ? "success" : "danger"} dot>
+                  {device.status}
+                </Badge>
+              </td>
+              <td className="px-4 py-3.5 text-xs text-on-surface-variant tabular-nums">
+                {formatRelativeTime(device.lastSeenAt)}
+              </td>
+              <td className="px-4 py-3.5">
+                <DeviceActions deviceId={device.deviceId} name={device.name ?? device.deviceId} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
