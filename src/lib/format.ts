@@ -11,6 +11,22 @@ const WIB = new Intl.DateTimeFormat("en-CA", {
   hourCycle: "h23",
 });
 
+const TIME_ONLY_WIB = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/** `HH:mm:ss WIB`, or `—` when the value is missing/invalid. */
+export function formatTime(value: string | Date | null | undefined): string {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${TIME_ONLY_WIB.format(date)} WIB`;
+}
+
 /** `YYYY-MM-DD HH:mm:ss WIB`, or `—` when the value is missing/invalid. */
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (!value) return "—";

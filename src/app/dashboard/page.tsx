@@ -14,7 +14,7 @@ import {
 import { requireSession } from "@/lib/auth-guard";
 import { listDevicesForOwner } from "@/lib/device-queries";
 import { getOwnedDeviceDetail, listOwnedTelemetry, listRecentAlertsForOwner } from "@/lib/queries";
-import { formatDateTime, formatRelativeTime } from "@/lib/format";
+import { formatRelativeTime, formatTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
@@ -158,7 +158,10 @@ async function DashboardOverview() {
   const xLabels = chartXLabels(history);
   const pumpLog = pumpTransitions(history);
   const mode = detail?.mode ?? device?.mode ?? "AUTO";
-  const updatedAt = formatDateTime(device?.lastSeenAt ?? null);
+  // `Terakhir diperbarui: <jam>` — waktu data terakhir di-update bila ada; jam halaman reload bila tidak. Tidak fake.
+  const lastSeenAt = device?.lastSeenAt ?? null;
+  const hasLastSeen = lastSeenAt != null && !Number.isNaN(new Date(lastSeenAt).getTime());
+  const shownTime = hasLastSeen ? formatTime(lastSeenAt) : formatTime(new Date());
 
   return (
     <div className="flex flex-col gap-6">
@@ -177,7 +180,7 @@ async function DashboardOverview() {
           <p className="text-sm text-on-surface-variant">{todayLabel()} · Waktu Indonesia Barat</p>
           <p className="flex items-center gap-1.5 text-xs text-on-surface-variant">
             <Clock size={13} strokeWidth={1.75} aria-hidden="true" />
-            Terakhir diperbarui {updatedAt}
+            Terakhir diperbarui: {shownTime}
           </p>
         </div>
 
