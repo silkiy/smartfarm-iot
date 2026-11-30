@@ -1,5 +1,6 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import type { Metadata } from "next";
+import { requireSession } from "@/lib/auth-guard";
 import { AddDeviceDialog } from "@/components/devices/AddDeviceDialog";
 import { DeviceList } from "@/components/devices/DeviceList";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -31,12 +32,19 @@ function DeviceListSkeleton() {
   );
 }
 
-export default function DevicesPage() {
+export default async function DevicesPage() {
+  const session = await requireSession();
+  const isAdmin = session.role === "ADMIN";
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Perangkat ESP32 terdaftar"
-        description="Perangkat ditandai ONLINE bila telemetri diterima dalam 30 detik terakhir. Hanya perangkat milik akun Anda yang tampil di sini."
+        description={
+          isAdmin
+            ? "Perangkat ditandai ONLINE bila telemetri diterima dalam 30 detik terakhir. Sebagai ADMIN, semua perangkat terdaftar tampil di sini."
+            : "Perangkat ditandai ONLINE bila telemetri diterima dalam 30 detik terakhir. Hanya perangkat milik akun Anda yang tampil di sini."
+        }
         actions={<AddDeviceDialog />}
       />
 

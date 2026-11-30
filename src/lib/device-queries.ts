@@ -21,3 +21,19 @@ export async function listDevicesForOwner(
 
   return docs.map((device) => toDeviceListItem(device));
 }
+
+/**
+ * Server-only list of ALL registered devices (`ADMIN` only; caller enforces role).
+ * `apiKeyHash`/`passwordHash` are never selected, so they can never leak into a view model.
+ */
+export async function listAllDevices(limit = 200): Promise<DeviceListItem[]> {
+  const db = await getDb();
+  const docs = await db
+    .collection<DeviceDocument>(DEVICES_COLLECTION)
+    .find({}, { projection: { apiKeyHash: 0, passwordHash: 0 } })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray();
+
+  return docs.map((device) => toDeviceListItem(device));
+}

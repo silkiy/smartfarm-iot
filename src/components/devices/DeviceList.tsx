@@ -1,6 +1,6 @@
 import { Cpu } from "lucide-react";
 import { requireSession } from "@/lib/auth-guard";
-import { listDevicesForOwner } from "@/lib/device-queries";
+import { listAllDevices, listDevicesForOwner } from "@/lib/device-queries";
 import { formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { DeviceActions } from "@/components/devices/DeviceActions";
@@ -12,12 +12,13 @@ const headCellClass =
   "px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-on-surface-variant";
 
 /**
- * Server Component listing ONLY the current user's devices
- * (`ownerId === session.user.id`). `apiKeyHash` is never selected/returned.
+ * Server Component. Regular `USER`: ONLY own devices (`ownerId === session.user.id`).
+ * `ADMIN`: ALL registered devices globally. `apiKeyHash`/`passwordHash` are never selected/returned.
  */
 export async function DeviceList() {
   const session = await requireSession();
-  const devices = await listDevicesForOwner(session.id);
+  const isAdmin = session.role === "ADMIN";
+  const devices = isAdmin ? await listAllDevices() : await listDevicesForOwner(session.id);
 
   if (devices.length === 0) {
     return (
@@ -32,7 +33,7 @@ export async function DeviceList() {
   return (
     <div className={cn(cardClass, "overflow-x-auto")}>
       <table className="w-full min-w-[920px] border-collapse text-left">
-        <caption className="sr-only">Daftar perangkat ESP32 milik Anda</caption>
+        <caption className="sr-only">{isAdmin ? "Daftar semua perangkat ESP32 terdaftar" : "Daftar perangkat ESP32 milik Anda"}</caption>
         <thead className="border-b border-outline-variant bg-surface-container-low">
           <tr>
             <th scope="col" className={headCellClass}>Nama perangkat</th>
