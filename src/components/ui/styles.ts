@@ -19,7 +19,3 @@ export const eyebrowClass =
 
 export const monoClass =
   "font-mono text-[13px] tabular-nums text-on-surface-variant";
-
-/** Visible notice for screens whose backend is not implemented yet. */
-export const sampleNoticeClass =
-  "inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-1 text-[11px] font-semibold text-on-surface-variant";

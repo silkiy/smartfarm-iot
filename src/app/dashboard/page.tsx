@@ -13,23 +13,16 @@ import {
 } from "lucide-react";
 import { requireSession } from "@/lib/auth-guard";
 import { listDevicesForOwner } from "@/lib/device-queries";
-import { formatRelativeTime } from "@/lib/format";
+import { getOwnedDeviceDetail, listOwnedTelemetry, listRecentAlertsForOwner } from "@/lib/queries";
+import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { TrendChart } from "@/components/dashboard/TrendChart";
-import { SampleNotice } from "@/components/ui/SampleNotice";
 import { cardClass, eyebrowClass, monoClass } from "@/components/ui/styles";
-import {
-  sampleAlerts,
-  sampleMoistureSeries,
-  samplePumpLog,
-  sampleTelemetry,
-  sampleWaterSeries,
-  sampleXLabels,
-} from "@/lib/sample-data";
+import type { TelemetryView } from "@/lib/telemetry";
 
 export const metadata: Metadata = { title: "Ringkasan" };
 
@@ -121,6 +114,30 @@ function OverviewSkeleton() {
   );
 }
 
+/** Four evenly-spaced labels from a chronological series. */
+function chartXLabels(points: TelemetryView[]): string[] {
+  if (points.length === 0) return [];
+  const fmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const pick = (i: number) => points[Math.min(points.length - 1, Math.max(0, i))];
+  const idx = [0, Math.floor((points.length - 1) / 3), Math.floor(((points.length - 1) * 2) / 3), points.length - 1];
+  return idx.map((i) => fmt.format(new Date(pick(i).recordedAt)));
+}
+
+/** Derive pump ON/OFF transitions from telemetry. */
+function pumpTransitions(points: TelemetryView[]): Array<{ key: string; label: string; time: string; on: boolean }> {
+  const entries: Array<{ key: string; label: string; time: string; on: boolean }> = [];
+  let previous: string | null = null;
+  const fmt = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  for (const point of points) {
+    const current = point.pumpState;
+    if (previous !== null && current !== previous) {
+      entries.push({ key: `${point.recordedAt}-${current}`, label: `Pompa ${current}`, time: fmt.format(new Date(point.recordedAt)), on: current === "ON" });
+    }
+    previous = current;
+  }
+  return entries.reverse().slice(0, 5);
+}
+
 async function DashboardOverview() {
   const user = await requireSession();
   const devices = await listDevicesForOwner(user.id);
@@ -128,7 +145,20 @@ async function DashboardOverview() {
   const firstName = (user.name.trim() || user.email).split(/\s+/)[0];
 
   const query = device ? `?device=${encodeURIComponent(device.deviceId)}` : "";
-  const recentAlerts = sampleAlerts.slice(0, 3);
+
+  const [detail, history, recentAlerts] = await Promise.all([
+    device ? getOwnedDeviceDetail(user.id, device.deviceId) : Promise.resolve(null),
+    device ? listOwnedTelemetry(user.id, device.deviceId, "24h", 60) : Promise.resolve([] as TelemetryView[]),
+    listRecentAlertsForOwner(user.id, 3),
+  ]);
+
+  const snap = detail?.snapshot;
+  const waterSeries = history.map((p) => p.waterDistanceCm);
+  const moistureSeries = history.map((p) => p.soilMoisturePct);
+  const xLabels = chartXLabels(history);
+  const pumpLog = pumpTransitions(history);
+  const mode = detail?.mode ?? device?.mode ?? "AUTO";
+  const updatedAt = formatDateTime(device?.lastSeenAt ?? null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -143,12 +173,11 @@ async function DashboardOverview() {
             <h2 className="font-headline text-xl font-semibold tracking-tight text-on-surface">
               {greetingForNow()}, {firstName}
             </h2>
-            <SampleNotice />
           </div>
           <p className="text-sm text-on-surface-variant">{todayLabel()} · Waktu Indonesia Barat</p>
           <p className="flex items-center gap-1.5 text-xs text-on-surface-variant">
             <Clock size={13} strokeWidth={1.75} aria-hidden="true" />
-            Telemetri contoh diperbarui {sampleTelemetry.updatedAt}
+            Terakhir diperbarui {updatedAt}
           </p>
         </div>
 
@@ -196,18 +225,17 @@ async function DashboardOverview() {
             <MetricCard
               label="Level Air Tandon"
               sublabel="Sensor ultrasonik"
-              badge={<Badge tone="success">SAFE</Badge>}
-              value={`${sampleTelemetry.tankCm} cm`}
-              detail={`${sampleTelemetry.tankPercent}% kapasitas · zona aman 5–15 cm`}
+                            value={`${(snap?.waterDistanceCm != null ? snap.waterDistanceCm.toFixed(1) : "—")} cm`}
+              detail={`${(snap?.waterLevelPct != null ? Math.round(snap.waterLevelPct) : 0)}% kapasitas · zona aman 5–15 cm`}
               visual={
                 <div
                   className="flex h-20 w-8 flex-col justify-end overflow-hidden rounded border border-outline-variant bg-surface-container-low"
                   role="img"
-                  aria-label={`Level air ${sampleTelemetry.tankPercent}%`}
+                  aria-label={`Level air ${(snap?.waterLevelPct != null ? Math.round(snap.waterLevelPct) : 0)}%`}
                 >
                   <div
                     className="w-full bg-secondary"
-                    style={{ height: `${sampleTelemetry.tankPercent}%` }}
+                    style={{ height: `${(snap?.waterLevelPct != null ? Math.round(snap.waterLevelPct) : 0)}%` }}
                   />
                 </div>
               }
@@ -216,19 +244,18 @@ async function DashboardOverview() {
             <MetricCard
               label="Kelembapan Media"
               sublabel="Media tanam"
-              badge={<Badge tone="success">NORMAL</Badge>}
-              value={`${sampleTelemetry.moisturePercent}%`}
+                            value={`${(snap?.soilMoisturePct != null ? Math.round(snap.soilMoisturePct) : 0)}%`}
               detail="Ambang minimum 30%"
-              visual={<MoistureRing percent={sampleTelemetry.moisturePercent} />}
+              visual={<MoistureRing percent={(snap?.soilMoisturePct != null ? Math.round(snap.soilMoisturePct) : 0)} />}
             />
 
             <MetricCard
               label="Pompa Air"
               sublabel="Status aktuator aktual"
               icon={<Power size={20} strokeWidth={1.75} className="text-primary" aria-hidden="true" />}
-              value={sampleTelemetry.pumpState}
+              value={(snap?.pumpState ?? "—")}
               valueClassName="text-success"
-              detail={sampleTelemetry.pumpDetail}
+              detail={(detail?.desiredPumpState ? "Desired ON" : "Desired OFF")}
             />
 
             <MetricCard
@@ -242,8 +269,8 @@ async function DashboardOverview() {
                   aria-hidden="true"
                 />
               }
-              value={sampleTelemetry.servoState}
-              detail={sampleTelemetry.servoDetail}
+              value={(snap?.servoState ?? "—")}
+              detail={"Katup servo"}
             />
 
             <MetricCard
@@ -259,7 +286,7 @@ async function DashboardOverview() {
               }
               value={
                 <Badge tone="primary" className="text-xs">
-                  {sampleTelemetry.mode}
+                  {mode}
                 </Badge>
               }
               detail={
@@ -293,13 +320,13 @@ async function DashboardOverview() {
                 </Link>
               </header>
               <TrendChart
-                values={sampleWaterSeries}
+                values={waterSeries}
                 min={0}
                 max={30}
                 unit=""
                 tone="primary"
                 threshold={{ value: 25, label: "Kritis 25 cm", tone: "danger" }}
-                xLabels={sampleXLabels}
+                xLabels={xLabels}
                 ariaLabel="Tren level air tandon dalam sentimeter, nilai terakhir 11,4 cm"
               />
             </article>
@@ -314,16 +341,16 @@ async function DashboardOverview() {
                     Pompa otomatis aktif saat kelembapan &lt; 30%
                   </p>
                 </div>
-                <Badge tone="success">Rata-rata 66%</Badge>
+                
               </header>
               <TrendChart
-                values={sampleMoistureSeries}
+                values={moistureSeries}
                 min={0}
                 max={100}
                 unit="%"
                 tone="success"
                 threshold={{ value: 30, label: "Ambang 30%", tone: "warning" }}
-                xLabels={sampleXLabels}
+                xLabels={xLabels}
                 ariaLabel="Tren kelembapan media tanam dalam persen, nilai terakhir 68 persen"
               />
             </article>
@@ -340,19 +367,23 @@ async function DashboardOverview() {
                 </span>
               </header>
               <ul className="divide-y divide-outline-variant">
-                {samplePumpLog.map((entry) => (
-                  <li key={`${entry.label}-${entry.time}`} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-medium text-on-surface">{entry.label}</p>
-                      <p className="font-mono text-[11px] text-on-surface-variant tabular-nums">
-                        {entry.time}
-                      </p>
-                    </div>
-                    <Badge tone={entry.label.includes("ON") ? "success" : "neutral"}>
-                      {entry.label.includes("ON") ? "ON" : "OFF"}
-                    </Badge>
-                  </li>
-                ))}
+                {pumpLog.length === 0 ? (
+                  <li className="py-2.5 text-[13px] text-on-surface-variant">Belum ada aktivitas pompa.</li>
+                ) : (
+                  pumpLog.map((entry) => (
+                    <li key={entry.key} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-on-surface">{entry.label}</p>
+                        <p className="font-mono text-[11px] text-on-surface-variant tabular-nums">
+                          {entry.time}
+                        </p>
+                      </div>
+                      <Badge tone={entry.on ? "success" : "neutral"}>
+                        {entry.on ? "ON" : "OFF"}
+                      </Badge>
+                    </li>
+                  ))
+                )}
               </ul>
             </article>
 

@@ -8,7 +8,6 @@ import { pickDevice } from "@/lib/resolve-device";
 import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SampleNotice } from "@/components/ui/SampleNotice";
 import { DeviceSwitcher } from "@/components/layout/DeviceSwitcher";
 import { HistoryPanel } from "@/components/history/HistoryPanel";
 
@@ -67,14 +66,13 @@ async function HistoryContent({ searchParams }: HistoryPageProps) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Riwayat & log"
-        description="Tinjau tren sensor dan aktivitas aktuator. Data pada layar ini masih berupa contoh sampai penyimpanan telemetri tersedia."
-        meta={<SampleNotice />}
+        description="Tinjau tren sensor dan aktivitas aktuator dari database."
         actions={
           <DeviceSwitcher devices={devices} value={device.deviceId} basePath="/dashboard/history" />
         }
       />
 
-      <HistoryPanel />
+      <HistoryPanel deviceId={device.deviceId} />
     </div>
   );
 }

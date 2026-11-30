@@ -1,17 +1,13 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth-guard";
+import { getAdminOverviewData } from "@/lib/queries";
+import { formatRelativeTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SampleNotice } from "@/components/ui/SampleNotice";
 import { cardClass, eyebrowClass, monoClass } from "@/components/ui/styles";
 import { cn } from "@/lib/cn";
-import {
-  sampleAdminDevices,
-  sampleAdminStats,
-  sampleAdminUsers,
-} from "@/lib/sample-data";
 
 export const metadata: Metadata = { title: "Administrasi" };
 
@@ -46,27 +42,29 @@ async function AdminContent() {
   const admin = await requireAdmin().catch(() => null);
   if (!admin) redirect("/dashboard");
 
-  const onlinePercent = Math.round((sampleAdminStats.online / sampleAdminStats.devices) * 1000) / 10;
+  const overview = await getAdminOverviewData();
+  const { stats, devices, users } = overview;
 
-  const stats = [
-    { label: "Pengguna terdaftar", value: sampleAdminStats.users, tone: "text-on-surface" },
-    { label: "Perangkat terdaftar", value: sampleAdminStats.devices, tone: "text-on-surface" },
-    { label: "Perangkat online", value: sampleAdminStats.online, tone: "text-success" },
-    { label: "Perangkat offline", value: sampleAdminStats.offline, tone: "text-error" },
-    { label: "Peringatan aktif", value: sampleAdminStats.alerts, tone: "text-warning" },
+  const onlinePercent = stats.devices > 0 ? Math.round((stats.online / stats.devices) * 1000) / 10 : 0;
+
+  const statCards = [
+    { label: "Pengguna terdaftar", value: stats.users, tone: "text-on-surface" },
+    { label: "Perangkat terdaftar", value: stats.devices, tone: "text-on-surface" },
+    { label: "Perangkat online", value: stats.online, tone: "text-success" },
+    { label: "Perangkat offline", value: stats.offline, tone: "text-error" },
+    { label: "Peringatan aktif", value: stats.alerts, tone: "text-warning" },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Administrasi sistem"
-        description="Ringkasan seluruh akun dan perangkat pada platform. Data di bawah masih berupa contoh karena endpoint admin belum tersedia."
+        description="Ringkasan seluruh akun dan perangkat pada platform dari database."
         meta={<Badge tone="primary">ROLE: ADMIN</Badge>}
-        actions={<SampleNotice />}
       />
 
       <section aria-label="Statistik global" className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        {stats.map((stat) => (
+        {statCards.map((stat) => (
           <article key={stat.label} className={cn(cardClass, "p-5")}>
             <p className="text-xs font-semibold text-on-surface-variant">{stat.label}</p>
             <p className={cn("mt-1 font-headline text-2xl font-bold tabular-nums", stat.tone)}>
@@ -76,23 +74,17 @@ async function AdminContent() {
         ))}
       </section>
 
-      <section className={cn(cardClass, "grid grid-cols-1 gap-4 p-5 md:grid-cols-3")}>
+      <section className={cn(cardClass, "grid grid-cols-1 gap-4 p-5 md:grid-cols-2")}>
         <div>
           <p className={eyebrowClass}>Konektivitas keseluruhan</p>
           <p className="mt-1 font-headline text-base font-semibold tabular-nums text-on-surface">
-            {onlinePercent}% online ({sampleAdminStats.online} / {sampleAdminStats.devices})
+            {onlinePercent}% online ({stats.online} / {stats.devices})
           </p>
         </div>
         <div>
-          <p className={eyebrowClass}>Peringatan kritis aktif</p>
-          <p className="mt-1 font-headline text-base font-semibold text-error">
-            1 peringatan tandon kritis
-          </p>
-        </div>
-        <div>
-          <p className={eyebrowClass}>Ingesti telemetri</p>
-          <p className="mt-1 font-headline text-base font-semibold text-success">
-            Sehat · interval rata-rata 5 detik
+          <p className={eyebrowClass}>Peringatan aktif</p>
+          <p className="mt-1 font-headline text-base font-semibold text-warning">
+            {stats.alerts} peringatan belum ditangani
           </p>
         </div>
       </section>
@@ -103,7 +95,7 @@ async function AdminContent() {
         </h2>
         <div className={cn(cardClass, "overflow-x-auto")}>
           <table className="w-full min-w-[720px] border-collapse text-left">
-            <caption className="sr-only">Perangkat seluruh pengguna (data contoh)</caption>
+            <caption className="sr-only">Perangkat seluruh pengguna</caption>
             <thead className="border-b border-outline-variant bg-surface-container-low">
               <tr>
                 {["Perangkat", "Pemilik", "Status", "Terakhir terlihat"].map((label) => (
@@ -114,25 +106,28 @@ async function AdminContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {sampleAdminDevices.map((device) => (
+              {devices.map((device) => (
                 <tr key={device.deviceId} className="transition-colors duration-150 hover:bg-surface-container-low/60">
                   <td className="px-4 py-3 text-sm text-on-surface">
-                    {device.name}{" "}
+                    {device.name ?? device.deviceId}{" "}
                     <span className={cn(monoClass, "text-xs")}>({device.deviceId})</span>
                   </td>
-                  <td className="px-4 py-3 text-sm text-on-surface-variant">{device.owner}</td>
+                  <td className="px-4 py-3 text-sm text-on-surface-variant">{device.ownerName ?? "—"}</td>
                   <td className="px-4 py-3">
-                    <Badge tone={device.online ? "success" : "danger"} dot>
-                      {device.online ? "ONLINE" : "OFFLINE"}
+                    <Badge tone={device.status === "ONLINE" ? "success" : "danger"} dot>
+                      {device.status}
                     </Badge>
                   </td>
                   <td className="px-4 py-3 text-xs text-on-surface-variant tabular-nums">
-                    {device.lastSeen}
+                    {formatRelativeTime(device.lastSeenAt)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {devices.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-on-surface-variant">Belum ada perangkat terdaftar.</p>
+          ) : null}
         </div>
       </section>
 
@@ -140,7 +135,7 @@ async function AdminContent() {
         <h2 className="font-headline text-lg font-semibold text-on-surface">Manajemen pengguna</h2>
         <div className={cn(cardClass, "overflow-x-auto")}>
           <table className="w-full min-w-[720px] border-collapse text-left">
-            <caption className="sr-only">Akun pengguna platform (data contoh)</caption>
+            <caption className="sr-only">Akun pengguna platform</caption>
             <thead className="border-b border-outline-variant bg-surface-container-low">
               <tr>
                 {["Nama", "Email", "Role", "Dibuat"].map((label) => (
@@ -151,7 +146,7 @@ async function AdminContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
-              {sampleAdminUsers.map((account) => (
+              {users.map((account) => (
                 <tr key={account.email} className="transition-colors duration-150 hover:bg-surface-container-low/60">
                   <td className="px-4 py-3 text-sm font-medium text-on-surface">{account.name}</td>
                   <td className="px-4 py-3 text-sm text-on-surface-variant">{account.email}</td>
@@ -161,12 +156,15 @@ async function AdminContent() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-on-surface-variant tabular-nums">
-                    {account.createdAt}
+                    {account.createdAt ? account.createdAt.slice(0, 10) : "—"}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {users.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-on-surface-variant">Belum ada pengguna.</p>
+          ) : null}
         </div>
       </section>
     </div>

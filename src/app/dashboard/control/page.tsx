@@ -1,17 +1,16 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cpu, WifiOff } from "lucide-react";
 import { requireSession } from "@/lib/auth-guard";
 import { listDevicesForOwner } from "@/lib/device-queries";
+import { getOwnedDeviceDetail } from "@/lib/queries";
 import { pickDevice } from "@/lib/resolve-device";
 import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SampleNotice } from "@/components/ui/SampleNotice";
 import { DeviceSwitcher } from "@/components/layout/DeviceSwitcher";
 import { ControlPanel } from "@/components/control/ControlPanel";
-import { sampleTelemetry } from "@/lib/sample-data";
 
 export const metadata: Metadata = { title: "Kontrol Perangkat" };
 
@@ -65,12 +64,15 @@ async function ControlContent({ searchParams }: ControlPageProps) {
     );
   }
 
+  const detail = await getOwnedDeviceDetail(user.id, device.deviceId);
+  const tankCm = detail?.snapshot.waterDistanceCm ?? 0;
+  const snap = detail?.snapshot;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Kontrol aktuator"
         description="Kelola mode operasi, pompa sirkulasi, dan dispenser nutrisi. Perintah manual hanya aktif pada mode MANUAL."
-        meta={<SampleNotice />}
         actions={
           <DeviceSwitcher devices={devices} value={device.deviceId} basePath="/dashboard/control" />
         }
@@ -89,8 +91,11 @@ async function ControlContent({ searchParams }: ControlPageProps) {
       <ControlPanel
         deviceId={device.deviceId}
         deviceName={device.name ?? device.deviceId}
-        initialMode={device.mode}
-        tankCm={sampleTelemetry.tankCm}
+        initialMode={detail?.mode ?? device.mode}
+        tankCm={tankCm}
+        initialPumpDesired={detail?.desiredPumpState ?? false}
+        initialPumpActual={snap?.pumpState ?? "OFF"}
+        initialServoState={snap?.servoState ?? "TERTUTUP"}
       />
     </div>
   );

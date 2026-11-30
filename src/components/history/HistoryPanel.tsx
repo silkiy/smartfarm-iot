@@ -1,16 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { TrendChart } from "@/components/dashboard/TrendChart";
 import { cardClass } from "@/components/ui/styles";
-import {
-  historySeries,
-  sampleModeLog,
-  samplePumpLog,
-  sampleServoLog,
-  type HistoryRange,
-} from "@/lib/sample-data";
+import { apiSend } from "@/lib/api-client";
+import type { TelemetryView } from "@/lib/telemetry";
+import type { HistoryRange } from "@/lib/telemetry-history";
 
 const RANGES: Array<{ value: HistoryRange; label: string }> = [
   { value: "1h", label: "1 jam" },
@@ -18,24 +14,124 @@ const RANGES: Array<{ value: HistoryRange; label: string }> = [
   { value: "7d", label: "7 hari" },
 ];
 
+const RANGE_LABEL: Record<HistoryRange, string> = {
+  "1h": "1 jam terakhir",
+  "24h": "24 jam terakhir",
+  "7d": "7 hari terakhir",
+};
+
+type HistoryResponse = {
+  deviceId: string;
+  range: HistoryRange;
+  points: TelemetryView[];
+};
+
+type LogEntry = { key: string; label: string; time: string };
+
 function formatValue(value: number, digits = 1): string {
   return value.toFixed(digits);
 }
 
-export function HistoryPanel() {
-  const [range, setRange] = useState<HistoryRange>("24h");
-  const data = historySeries[range];
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
 
-  const waterMin = Math.min(...data.water);
-  const waterMax = Math.max(...data.water);
-  const moistureAvg =
-    data.moisture.reduce((total, value) => total + value, 0) / data.moisture.length;
+function xLabelsFor(points: TelemetryView[]): string[] {
+  if (points.length === 0) return [];
+  const fmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const pick = (i: number) => points[Math.min(points.length - 1, Math.max(0, i))];
+  const idx = [0, Math.floor((points.length - 1) / 3), Math.floor(((points.length - 1) * 2) / 3), points.length - 1];
+  return idx.map((i) => fmt.format(new Date(pick(i).recordedAt)));
+}
+
+/** Derive ON/OFF or state transitions from a chronological series. */
+function deriveTransitions(
+  points: TelemetryView[],
+  pick: (p: TelemetryView) => string,
+  label: (value: string) => string,
+  onlyValue?: string,
+): LogEntry[] {
+  const entries: LogEntry[] = [];
+  let previous: string | null = null;
+  for (const point of points) {
+    const current = pick(point);
+    if (previous !== null && current !== previous && (onlyValue === undefined || current === onlyValue)) {
+      entries.push({ key: `${point.recordedAt}-${current}`, label: label(current), time: formatTime(point.recordedAt) });
+    }
+    previous = current;
+  }
+  return entries.reverse();
+}
+
+export function HistoryPanel({ deviceId }: { deviceId: string }) {
+  const [range, setRange] = useState<HistoryRange>("24h");
+  const [points, setPoints] = useState<TelemetryView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function run() {
+      try {
+        const data = await apiSend<HistoryResponse>(
+          `/api/devices/${encodeURIComponent(deviceId)}/history?range=${range}`,
+          "GET",
+        );
+        if (active) {
+          setPoints(data.points ?? []);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setPoints([]);
+          setError(err instanceof Error ? err.message : "Gagal memuat riwayat.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [deviceId, range]);
+
+  const water = useMemo(() => points.map((p) => p.waterDistanceCm), [points]);
+  const moisture = useMemo(() => points.map((p) => p.soilMoisturePct), [points]);
+  const labels = useMemo(() => xLabelsFor(points), [points]);
+
+  const waterMin = water.length ? Math.min(...water) : 0;
+  const waterMax = water.length ? Math.max(...water) : 0;
+  const moistureAvg = moisture.length ? moisture.reduce((t, v) => t + v, 0) / moisture.length : 0;
+
+  const pumpLog = useMemo(
+    () => deriveTransitions(points, (p) => p.pumpState, (v) => `Pompa ${v}`).slice(0, 5),
+    [points],
+  );
+  const servoLog = useMemo(
+    () => deriveTransitions(points, (p) => p.servoState, (v) => (v === "TERBUKA" ? "Servo terbuka" : "Servo tertutup"), "TERBUKA").slice(0, 5),
+    [points],
+  );
+  const modeLog = useMemo(
+    () => deriveTransitions(points, (p) => p.mode, (v) => `Beralih ke mode ${v}`).slice(0, 5),
+    [points],
+  );
+
+  const empty = !loading && points.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-on-surface-variant">
-          Menampilkan {data.label} · data contoh.
+          Menampilkan {RANGE_LABEL[range]} · dari database.
         </p>
         <div
           role="group"
@@ -64,6 +160,12 @@ export function HistoryPanel() {
         </div>
       </div>
 
+      {error ? (
+        <p role="alert" className="rounded-md border border-error/30 bg-error-container/50 px-4 py-3 text-sm text-on-error-container">
+          {error}
+        </p>
+      ) : null}
+
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
           <header>
@@ -71,19 +173,25 @@ export function HistoryPanel() {
               Tren jarak air (cm)
             </h3>
             <p className="text-[13px] text-on-surface-variant tabular-nums">
-              {data.label} · Min {formatValue(waterMin)} cm / Maks {formatValue(waterMax)} cm
+              {RANGE_LABEL[range]} · Min {formatValue(waterMin)} cm / Maks {formatValue(waterMax)} cm
             </p>
           </header>
-          <TrendChart
-            values={data.water}
-            min={0}
-            max={30}
-            unit=""
-            tone="primary"
-            threshold={{ value: 25, label: "Kritis 25 cm", tone: "danger" }}
-            xLabels={data.xLabels}
-            ariaLabel={`Tren jarak air ${data.label}, minimum ${formatValue(waterMin)} sentimeter, maksimum ${formatValue(waterMax)} sentimeter`}
-          />
+          {loading ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant" aria-busy="true">Memuat…</p>
+          ) : water.length === 0 ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant">Belum ada data riwayat.</p>
+          ) : (
+            <TrendChart
+              values={water}
+              min={0}
+              max={30}
+              unit=""
+              tone="primary"
+              threshold={{ value: 25, label: "Kritis 25 cm", tone: "danger" }}
+              xLabels={labels}
+              ariaLabel={`Tren jarak air ${RANGE_LABEL[range]}, minimum ${formatValue(waterMin)} sentimeter, maksimum ${formatValue(waterMax)} sentimeter`}
+            />
+          )}
         </article>
 
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
@@ -92,71 +200,95 @@ export function HistoryPanel() {
               Tren kelembapan media (%)
             </h3>
             <p className="text-[13px] text-on-surface-variant tabular-nums">
-              {data.label} · Rata-rata {formatValue(moistureAvg)}%
+              {RANGE_LABEL[range]} · Rata-rata {formatValue(moistureAvg)}%
             </p>
           </header>
-          <TrendChart
-            values={data.moisture}
-            min={0}
-            max={100}
-            unit="%"
-            tone="success"
-            threshold={{ value: 30, label: "Ambang 30%", tone: "warning" }}
-            xLabels={data.xLabels}
-            ariaLabel={`Tren kelembapan media ${data.label}, rata-rata ${formatValue(moistureAvg)} persen`}
-          />
+          {loading ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant" aria-busy="true">Memuat…</p>
+          ) : moisture.length === 0 ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant">Belum ada data riwayat.</p>
+          ) : (
+            <TrendChart
+              values={moisture}
+              min={0}
+              max={100}
+              unit="%"
+              tone="success"
+              threshold={{ value: 30, label: "Ambang 30%", tone: "warning" }}
+              xLabels={labels}
+              ariaLabel={`Tren kelembapan media ${RANGE_LABEL[range]}, rata-rata ${formatValue(moistureAvg)} persen`}
+            />
+          )}
         </article>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
-          <h3 className="font-headline text-base font-semibold text-on-surface">
-            Riwayat pompa ON/OFF
-          </h3>
-          <ul className="divide-y divide-outline-variant">
-            {samplePumpLog.map((entry) => (
-              <li key={`${entry.label}-${entry.time}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-on-surface">{entry.label}</span>
-                <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
-                  {entry.time}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </article>
+      {empty ? (
+        <p className={cn(cardClass, "px-4 py-10 text-center text-sm text-on-surface-variant")}>
+          Belum ada telemetri pada rentang ini. Data akan muncul setelah perangkat mengirim pembacaan.
+        </p>
+      ) : (
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
+            <h3 className="font-headline text-base font-semibold text-on-surface">
+              Riwayat pompa ON/OFF
+            </h3>
+            <ul className="divide-y divide-outline-variant">
+              {pumpLog.length === 0 ? (
+                <li className="py-2.5 text-sm text-on-surface-variant">Tidak ada perubahan pada rentang ini.</li>
+              ) : (
+                pumpLog.map((entry) => (
+                  <li key={entry.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="text-on-surface">{entry.label}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
+                      {entry.time}
+                    </span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </article>
 
-        <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
-          <h3 className="font-headline text-base font-semibold text-on-surface">
-            Riwayat aktivasi servo
-          </h3>
-          <ul className="divide-y divide-outline-variant">
-            {sampleServoLog.map((entry) => (
-              <li key={`${entry.label}-${entry.time}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-on-surface">{entry.label}</span>
-                <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
-                  {entry.time}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </article>
+          <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
+            <h3 className="font-headline text-base font-semibold text-on-surface">
+              Riwayat aktivasi servo
+            </h3>
+            <ul className="divide-y divide-outline-variant">
+              {servoLog.length === 0 ? (
+                <li className="py-2.5 text-sm text-on-surface-variant">Tidak ada aktivasi pada rentang ini.</li>
+              ) : (
+                servoLog.map((entry) => (
+                  <li key={entry.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="text-on-surface">{entry.label}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
+                      {entry.time}
+                    </span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </article>
 
-        <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
-          <h3 className="font-headline text-base font-semibold text-on-surface">
-            Riwayat mode operasi
-          </h3>
-          <ul className="divide-y divide-outline-variant">
-            {sampleModeLog.map((entry) => (
-              <li key={`${entry.label}-${entry.time}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-on-surface">{entry.label}</span>
-                <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
-                  {entry.time}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </article>
-      </section>
+          <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
+            <h3 className="font-headline text-base font-semibold text-on-surface">
+              Riwayat mode operasi
+            </h3>
+            <ul className="divide-y divide-outline-variant">
+              {modeLog.length === 0 ? (
+                <li className="py-2.5 text-sm text-on-surface-variant">Tidak ada perubahan pada rentang ini.</li>
+              ) : (
+                modeLog.map((entry) => (
+                  <li key={entry.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="text-on-surface">{entry.label}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-on-surface-variant tabular-nums">
+                      {entry.time}
+                    </span>
+                  </li>
+                ))
+              )}
+            </ul>
+          </article>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,20 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, CircleCheck, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { cardClass } from "@/components/ui/styles";
 import { cn } from "@/lib/cn";
-import {
-  sampleAlerts,
-  type SampleAlert,
-  type SampleAlertType,
-} from "@/lib/sample-data";
+import { apiSend } from "@/lib/api-client";
+import type { AlertView, AlertKind } from "@/lib/alerts";
 
 type SeverityFilter = "ALL" | "CRITICAL" | "WARNING";
-type TypeFilter = "ALL" | SampleAlertType;
+type TypeFilter = "ALL" | AlertKind;
 
 const TYPE_OPTIONS: Array<{ value: TypeFilter; label: string }> = [
   { value: "ALL", label: "Semua tipe" },
@@ -33,11 +30,40 @@ const SEVERITY_OPTIONS: Array<{ value: SeverityFilter; label: string }> = [
 const selectClass =
   "w-full appearance-none rounded-md border border-outline-variant bg-surface py-2 pl-3 pr-9 text-sm text-on-surface transition-colors duration-150 hover:border-outline focus:border-primary";
 
+type AlertsResponse = { alerts: AlertView[]; count: number };
+
 export function AlertsPanel() {
-  const [alerts, setAlerts] = useState<SampleAlert[]>(sampleAlerts);
+  const [alerts, setAlerts] = useState<AlertView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("ALL");
-  const [selected, setSelected] = useState<SampleAlert | null>(null);
+  const [selected, setSelected] = useState<AlertView | null>(null);
+  const [resolving, setResolving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function run() {
+      try {
+        const data = await apiSend<AlertsResponse>("/api/alerts", "GET");
+        if (active) {
+          setAlerts(data.alerts ?? []);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setAlerts([]);
+          setError(err instanceof Error ? err.message : "Gagal memuat peringatan.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filtered = useMemo(
     () =>
@@ -53,12 +79,22 @@ export function AlertsPanel() {
   const critical = alerts.filter((alert) => !alert.resolved && alert.severity === "CRITICAL").length;
   const resolved = alerts.length - unresolved;
 
-  function resolveSelected() {
+  async function resolveSelected() {
     if (!selected) return;
-    setAlerts((current) =>
-      current.map((alert) => (alert.id === selected.id ? { ...alert, resolved: true } : alert)),
-    );
-    setSelected(null);
+    setResolving(true);
+    setError(null);
+    try {
+      const updated = await apiSend<AlertView>(
+        `/api/alerts/${encodeURIComponent(selected.id)}/resolve`,
+        "POST",
+      );
+      setAlerts((current) => current.map((alert) => (alert.id === updated.id ? updated : alert)));
+      setSelected(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menandai selesai.");
+    } finally {
+      setResolving(false);
+    }
   }
 
   return (
@@ -162,9 +198,15 @@ export function AlertsPanel() {
         </div>
       </section>
 
+      {error ? (
+        <p role="alert" className="rounded-md border border-error/30 bg-error-container/50 px-4 py-3 text-sm text-on-error-container">
+          {error}
+        </p>
+      ) : null}
+
       <div className={cn(cardClass, "overflow-x-auto")}>
         <table className="w-full min-w-[900px] border-collapse text-left">
-          <caption className="sr-only">Daftar peringatan perangkat (data contoh)</caption>
+          <caption className="sr-only">Daftar peringatan perangkat</caption>
           <thead className="border-b border-outline-variant bg-surface-container-low">
             <tr>
               {["Tipe & tingkat", "Deskripsi & rekomendasi", "Perangkat", "Waktu", "Status", "Aksi"].map(
@@ -206,7 +248,7 @@ export function AlertsPanel() {
                   {alert.deviceId}
                 </td>
                 <td className="px-4 py-4 font-mono text-xs text-on-surface-variant tabular-nums">
-                  {alert.timestamp}
+                  {alert.timestamp.slice(0, 16).replace("T", " ")}
                 </td>
                 <td className="px-4 py-4">
                   <Badge
@@ -229,9 +271,11 @@ export function AlertsPanel() {
           </tbody>
         </table>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="px-4 py-10 text-center text-sm text-on-surface-variant" aria-busy="true">Memuat…</p>
+        ) : filtered.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-on-surface-variant">
-            Tidak ada peringatan yang cocok dengan filter saat ini.
+            {alerts.length === 0 ? "Belum ada peringatan." : "Tidak ada peringatan yang cocok dengan filter saat ini."}
           </p>
         ) : null}
       </div>
@@ -247,13 +291,13 @@ export function AlertsPanel() {
             <Button variant="secondary" onClick={() => setSelected(null)}>
               Batal
             </Button>
-            <Button onClick={resolveSelected}>Tandai selesai</Button>
+            <Button onClick={resolveSelected} disabled={resolving}>{resolving ? "Menyimpan…" : "Tandai selesai"}</Button>
           </>
         }
       >
         <p className="text-sm leading-relaxed text-on-surface-variant">
           {selected
-            ? `${selected.type} — ${selected.message} Peringatan akan dipindahkan ke status selesai pada simulasi ini.`
+            ? `${selected.type} — ${selected.message} Peringatan akan ditandai selesai di database.`
             : ""}
         </p>
       </Modal>

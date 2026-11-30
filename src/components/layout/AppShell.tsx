@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { sampleAlerts } from "@/lib/sample-data";
+import { apiSend } from "@/lib/api-client";
 
 type ShellUser = {
   id: string;
@@ -83,10 +83,23 @@ export function AppShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-
-  const unreadAlerts = sampleAlerts.filter((alert) => !alert.resolved).length;
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const pageTitle = PAGE_TITLES[pathname] ?? "Dashboard";
   const closeDrawer = () => setDrawerOpen(false);
+
+  useEffect(() => {
+    let active = true;
+    apiSend<{ count: number }>("/api/alerts?resolved=false", "GET")
+      .then((data) => {
+        if (active) setUnreadAlerts(data.count ?? 0);
+      })
+      .catch(() => {
+        if (active) setUnreadAlerts(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (!drawerOpen) return;

@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { computeDeviceStatus, type DeviceStatus } from "@/lib/device-status";
+import { calculateWaterLevelPct } from "@/lib/water-level";
 
 export type DeviceMode = "AUTO" | "MANUAL";
 
@@ -41,6 +42,44 @@ export type DeviceListItem = {
   lastSeenAt: string | null;
   createdAt: string | null;
 };
+
+/** Latest telemetry snapshot mirrored on the `devices` document; `null` until data arrives. */
+export type DeviceSnapshot = {
+  waterDistanceCm: number | null;
+  waterLevelPct: number | null;
+  soilMoisturePct: number | null;
+  pumpState: PumpState | null;
+  servoState: ServoState | null;
+};
+
+/** Full safe device view for a detail page; `apiKeyHash` is never included. */
+export type DeviceDetail = DeviceListItem & {
+  desiredPumpState: boolean;
+  snapshot: DeviceSnapshot;
+};
+
+function finiteOrNull(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Map a raw `devices` document to a safe detail view; `apiKeyHash` dropped. */
+export function toDeviceDetail(
+  device: DeviceDocument,
+  now: number = Date.now(),
+): DeviceDetail {
+  const waterDistanceCm = finiteOrNull(device.lastWaterDistanceCm);
+  return {
+    ...toDeviceListItem(device, now),
+    desiredPumpState: device.desiredPumpState === true,
+    snapshot: {
+      waterDistanceCm,
+      waterLevelPct: waterDistanceCm === null ? null : calculateWaterLevelPct(waterDistanceCm),
+      soilMoisturePct: finiteOrNull(device.lastSoilMoisturePct),
+      pumpState: device.lastPumpState ?? null,
+      servoState: device.lastServoState ?? null,
+    },
+  };
+}
 
 /** Map a raw `devices` document to a safe view; `apiKeyHash` dropped. */
 export function toDeviceListItem(

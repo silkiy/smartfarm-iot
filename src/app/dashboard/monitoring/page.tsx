@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Cpu, WifiOff } from "lucide-react";
 import { requireSession } from "@/lib/auth-guard";
 import { listDevicesForOwner } from "@/lib/device-queries";
+import { getOwnedDeviceDetail, listOwnedTelemetry } from "@/lib/queries";
 import { pickDevice } from "@/lib/resolve-device";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -11,17 +12,11 @@ import { Badge } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SampleNotice } from "@/components/ui/SampleNotice";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { TrendChart } from "@/components/dashboard/TrendChart";
 import { DeviceSwitcher } from "@/components/layout/DeviceSwitcher";
 import { cardClass, monoClass } from "@/components/ui/styles";
-import {
-  sampleMoistureSeries,
-  sampleTelemetry,
-  sampleWaterSeries,
-  sampleXLabels,
-} from "@/lib/sample-data";
+import type { TelemetryView } from "@/lib/telemetry";
 
 export const metadata: Metadata = { title: "Monitoring" };
 
@@ -54,6 +49,15 @@ function MonitoringSkeleton() {
   );
 }
 
+/** Four evenly-spaced labels from a chronological series. */
+function xLabelsFor(points: TelemetryView[]): string[] {
+  if (points.length === 0) return [];
+  const fmt = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const pick = (i: number) => points[Math.min(points.length - 1, Math.max(0, i))];
+  const idx = [0, Math.floor((points.length - 1) / 3), Math.floor(((points.length - 1) * 2) / 3), points.length - 1];
+  return idx.map((i) => fmt.format(new Date(pick(i).recordedAt)));
+}
+
 async function MonitoringContent({ searchParams }: MonitoringPageProps) {
   const user = await requireSession();
   const devices = await listDevicesForOwner(user.id);
@@ -78,12 +82,26 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
 
   const query = `?device=${encodeURIComponent(device.deviceId)}`;
 
+  const [detail, history] = await Promise.all([
+    getOwnedDeviceDetail(user.id, device.deviceId),
+    listOwnedTelemetry(user.id, device.deviceId, "24h", 60),
+  ]);
+
+  const snap = detail?.snapshot;
+  const hasTelemetry = snap?.waterDistanceCm != null || snap?.soilMoisturePct != null;
+  const mode = detail?.mode ?? device.mode;
+
+  const waterSeries = history.map((p) => p.waterDistanceCm);
+  const moistureSeries = history.map((p) => p.soilMoisturePct);
+  const labels = xLabelsFor(history);
+  const lastWater = waterSeries.length ? waterSeries[waterSeries.length - 1].toFixed(1) : null;
+  const lastMoisture = moistureSeries.length ? moistureSeries[moistureSeries.length - 1].toFixed(0) : null;
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Telemetri perangkat"
-        description="Pantau pembacaan sensor dan status aktuator terakhir. Nilai di bawah adalah data contoh sampai endpoint telemetri tersedia."
-        meta={<SampleNotice />}
+        description="Pantau pembacaan sensor dan status aktuator terakhir dari database."
         actions={
           <DeviceSwitcher
             devices={devices}
@@ -141,33 +159,39 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
       <section aria-label="Metrik pemantauan" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard
           label="Level Air Tandon"
-          badge={<Badge tone="success">SAFE</Badge>}
-          value={`${sampleTelemetry.tankCm} cm`}
-          detail={`${sampleTelemetry.tankPercent}% kapasitas`}
+                    value={snap?.waterDistanceCm != null ? `${snap.waterDistanceCm.toFixed(1)} cm` : "—"}
+          detail={snap?.waterLevelPct != null ? `${Math.round(snap.waterLevelPct)}% kapasitas` : "Belum ada data"}
         />
         <MetricCard
           label="Kelembapan Media"
-          badge={<Badge tone="success">NORMAL</Badge>}
-          value={`${sampleTelemetry.moisturePercent}%`}
+                    value={snap?.soilMoisturePct != null ? `${Math.round(snap.soilMoisturePct)}%` : "—"}
           detail="Ambang minimum 30%"
         />
         <MetricCard
           label="Pompa Air"
-          value={sampleTelemetry.pumpState}
+          value={snap?.pumpState ?? "—"}
           valueClassName="text-success"
-          detail="Desired: ON · Actual: ON"
+          detail={`Desired: ${detail?.desiredPumpState ? "ON" : "OFF"} · Actual: ${snap?.pumpState ?? "—"}`}
         />
         <MetricCard
           label="Servo Nutrisi"
-          value={sampleTelemetry.servoState}
-          detail={sampleTelemetry.servoDetail}
+          value={snap?.servoState ?? "—"}
+          detail="Katup servo"
         />
         <MetricCard
           label="Mode Operasi"
-          value={<Badge tone="primary">{sampleTelemetry.mode}</Badge>}
-          detail="Kontrol otomatis aktif"
+          value={<Badge tone="primary">{mode}</Badge>}
+          detail="Kontrol aktif"
         />
       </section>
+
+      {!hasTelemetry ? (
+        <EmptyState
+          icon={Cpu}
+          title="Belum ada telemetri"
+          description="Perangkat terdaftar tetapi belum mengirim pembacaan. Data akan muncul otomatis saat telemetri masuk."
+        />
+      ) : null}
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
@@ -179,16 +203,20 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
               Nilai lebih besar berarti permukaan air lebih jauh dari sensor.
             </p>
           </header>
-          <TrendChart
-            values={sampleWaterSeries}
-            min={0}
-            max={30}
-            unit=""
-            tone="primary"
-            threshold={{ value: 25, label: "Kritis 25 cm", tone: "danger" }}
-            xLabels={sampleXLabels}
-            ariaLabel="Telemetri jarak air tandon, nilai terakhir 11,4 sentimeter"
-          />
+          {waterSeries.length === 0 ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant">Belum ada data riwayat.</p>
+          ) : (
+            <TrendChart
+              values={waterSeries}
+              min={0}
+              max={30}
+              unit=""
+              tone="primary"
+              threshold={{ value: 25, label: "Kritis 25 cm", tone: "danger" }}
+              xLabels={labels}
+              ariaLabel={`Telemetri jarak air tandon, nilai terakhir ${lastWater ?? "tidak ada"} sentimeter`}
+            />
+          )}
         </article>
 
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>
@@ -200,16 +228,20 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
               Pompa cadangan aktif bila kelembapan turun di bawah 30%.
             </p>
           </header>
-          <TrendChart
-            values={sampleMoistureSeries}
-            min={0}
-            max={100}
-            unit="%"
-            tone="success"
-            threshold={{ value: 30, label: "Ambang 30%", tone: "warning" }}
-            xLabels={sampleXLabels}
-            ariaLabel="Telemetri kelembapan media tanam, nilai terakhir 68 persen"
-          />
+          {moistureSeries.length === 0 ? (
+            <p className="px-2 py-8 text-center text-sm text-on-surface-variant">Belum ada data riwayat.</p>
+          ) : (
+            <TrendChart
+              values={moistureSeries}
+              min={0}
+              max={100}
+              unit="%"
+              tone="success"
+              threshold={{ value: 30, label: "Ambang 30%", tone: "warning" }}
+              xLabels={labels}
+              ariaLabel={`Telemetri kelembapan media tanam, nilai terakhir ${lastMoisture ?? "tidak ada"} persen`}
+            />
+          )}
         </article>
       </section>
     </div>

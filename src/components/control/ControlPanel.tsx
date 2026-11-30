@@ -1,15 +1,18 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { FlaskConical, Power, Settings2, ShieldAlert, Waves } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 import { cardClass } from "@/components/ui/styles";
+import { apiSend } from "@/lib/api-client";
+import { TANK_CRITICAL_CM } from "@/lib/water-level";
 
 type Mode = "AUTO" | "MANUAL";
 type PumpState = "ON" | "OFF";
+type ServoState = "TERBUKA" | "TERTUTUP";
 type ConfirmAction = { kind: "pump"; target: PumpState } | { kind: "servo" };
 
 type ControlPanelProps = {
@@ -17,6 +20,9 @@ type ControlPanelProps = {
   deviceName: string;
   initialMode: Mode;
   tankCm: number;
+  initialPumpDesired?: boolean;
+  initialPumpActual?: PumpState;
+  initialServoState?: ServoState;
 };
 
 const AUTOMATION_RULES = [
@@ -39,75 +45,84 @@ export function ControlPanel({
   deviceName,
   initialMode,
   tankCm,
+  initialPumpDesired = false,
+  initialPumpActual = "OFF",
+  initialServoState = "TERTUTUP",
 }: ControlPanelProps) {
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [pumpDesired, setPumpDesired] = useState<PumpState>("ON");
-  const [pumpActual, setPumpActual] = useState<PumpState>("ON");
+  const [pumpDesired, setPumpDesired] = useState<PumpState>(initialPumpDesired ? "ON" : "OFF");
+  const pumpActual = initialPumpActual;
+  const servoActual = initialServoState;
   const [pumpPending, setPumpPending] = useState<PumpState | null>(null);
-  const [servoOpen, setServoOpen] = useState(false);
+  const [servoPending, setServoPending] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const pendingTimers = timers.current;
-    return () => {
-      pendingTimers.forEach((timer) => clearTimeout(timer));
-    };
-  }, []);
+  const tankCritical = Number.isFinite(tankCm) && tankCm > TANK_CRITICAL_CM;
 
-  function schedule(callback: () => void, delay: number) {
-    const timer = setTimeout(callback, delay);
-    timers.current.push(timer);
-  }
-
-  function switchMode(next: Mode) {
+  async function switchMode(next: Mode) {
     if (next === mode) return;
-    setMode(next);
-    setMessage(
-      `Mode ${next} dipilih pada simulasi ini. Perubahan belum dikirim ke perangkat.`,
-    );
+    setError(null);
+    try {
+      await apiSend(`/api/devices/${encodeURIComponent(deviceId)}/control`, "POST", { mode: next });
+      setMode(next);
+      setMessage(`Mode ${next} disimpan ke database. Perangkat membaca perintah pada polling berikutnya.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengubah mode.");
+    }
   }
 
   function requestPump(target: PumpState) {
     if (mode !== "MANUAL" || pumpPending) return;
+    if (target === "ON" && tankCritical) {
+      setError(`Pompa tidak bisa dinyalakan: jarak air ${tankCm} cm > ${TANK_CRITICAL_CM} cm (fail-safe).`);
+      return;
+    }
     setConfirm({ kind: "pump", target });
   }
 
   function requestServo() {
-    if (mode !== "MANUAL" || servoOpen) return;
+    if (mode !== "MANUAL" || servoPending) return;
     setConfirm({ kind: "servo" });
   }
 
-  function runConfirmed() {
+  async function runConfirmed() {
     if (!confirm) return;
     const action = confirm;
     setConfirm(null);
+    setError(null);
 
     if (action.kind === "pump") {
       const target = action.target;
+      const desired = target === "ON";
       setPumpPending(target);
-      setMessage(
-        `Perintah pompa ${target} dikirim. Menunggu eksekusi perangkat (maks. 5 detik).`,
-      );
-      schedule(() => {
+      setMessage(`Perintah pompa ${target} dikirim. Menunggu eksekusi perangkat.`);
+      try {
+        await apiSend(`/api/devices/${encodeURIComponent(deviceId)}/control`, "POST", { desiredPumpState: desired });
         setPumpDesired(target);
-        setPumpActual(target);
+        setMessage(`Desired state pompa disimpan: ${target}. Status aktual diperbarui dari telemetri perangkat.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Gagal mengirim perintah pompa.");
+      } finally {
         setPumpPending(null);
-        setMessage(`Simulasi: status pompa diperbarui ke ${target} secara lokal.`);
-      }, 1600);
+      }
       return;
     }
 
-    setServoOpen(true);
-    setMessage("Dispenser terbuka — menutup otomatis dalam 3 detik.");
-    schedule(() => {
-      setServoOpen(false);
-      setMessage("Simulasi: dispenser tertutup, dosis selesai.");
-    }, 3000);
+    setServoPending(true);
+    setMessage("Perintah dosis nutrisi dikirim. Servo membuka 3 detik lalu menutup.");
+    try {
+      await apiSend(`/api/devices/${encodeURIComponent(deviceId)}/control`, "POST", { triggerServoDose: true });
+      setMessage("Dosis nutrisi dipicu. Status servo diperbarui dari telemetri perangkat.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengirim perintah servo.");
+    } finally {
+      setServoPending(false);
+    }
   }
 
-  const pumpLocked = mode !== "MANUAL" || pumpPending !== null;
+  const pumpLocked = mode !== "MANUAL" || pumpPending !== null || tankCritical;
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,8 +131,8 @@ export function ControlPanel({
         className="flex items-start gap-2 rounded-md border border-outline-variant bg-surface-container-low px-4 py-3 text-xs leading-relaxed text-on-surface-variant"
       >
         <Settings2 size={15} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0" />
-        Mode demo UI — perubahan mode dan perintah aktuator belum dikirim ke perangkat. Endpoint
-        kontrol dibangun pada task backend berikutnya.
+        Perintah kontrol disimpan ke database (desired state). Eksekusi fisik bergantung pada perangkat yang
+        mengirim heartbeat; status aktual diperbarui dari telemetri.
       </p>
 
       <section className={cn(cardClass, "flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between")}>
@@ -158,6 +173,11 @@ export function ControlPanel({
       {message ? (
         <p role="status" aria-live="polite" className="text-xs font-medium text-on-surface-variant">
           {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-xs font-medium text-error">
+          {error}
         </p>
       ) : null}
 
@@ -239,8 +259,8 @@ export function ControlPanel({
                 className="mt-0.5 shrink-0"
               />
               <p>
-                Fail-safe mengunci pompa OFF bila jarak air &gt; 25 cm. Saat ini {tankCm} cm
-                (aman).
+                Fail-safe mengunci pompa OFF bila jarak air &gt; {TANK_CRITICAL_CM} cm. Saat ini {tankCm} cm
+                {tankCritical ? " (kritis — pompa terkunci OFF)." : " (aman)."}
               </p>
             </div>
 
@@ -256,7 +276,7 @@ export function ControlPanel({
               <Button
                 variant="secondary"
                 onClick={() => requestPump("OFF")}
-                disabled={pumpLocked || pumpDesired === "OFF"}
+                disabled={mode !== "MANUAL" || pumpPending !== null || pumpDesired === "OFF"}
                 className="flex-1"
               >
                 Matikan pompa
@@ -274,44 +294,20 @@ export function ControlPanel({
                   Servo membuka 3 detik lalu menutup otomatis
                 </p>
               </div>
-              <Badge tone={servoOpen ? "success" : "neutral"}>
-                {servoOpen ? "TERBUKA" : "TERTUTUP"}
+              <Badge tone={servoActual === "TERBUKA" ? "success" : "neutral"}>
+                {servoActual}
               </Badge>
             </header>
 
-            <div className="flex flex-col gap-2 rounded-md border border-outline-variant bg-surface-container-low p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Indikator aktivasi 3 detik
-                </span>
-                <span className="font-mono text-xs text-on-surface tabular-nums">
-                  {servoOpen ? "Aktif (3,0 s)" : "Siap"}
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="Progres aktivasi dispenser"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={servoOpen ? 100 : 0}
-                className="h-2 w-full overflow-hidden rounded-full bg-surface-container"
-              >
-                <div
-                  className="h-full rounded-full bg-secondary transition-[width] duration-[3000ms] ease-linear"
-                  style={{ width: servoOpen ? "100%" : "0%" }}
-                />
-              </div>
-            </div>
-
             <p className="flex items-center gap-2 text-xs text-on-surface-variant">
               <FlaskConical size={14} strokeWidth={1.75} aria-hidden="true" />
-              Dosis terakhir: 02:15:00 (3 detik), jeda antar dosis 60 detik.
+              Status servo dari telemetri perangkat; dosis memicu 3 detik.
             </p>
 
             <footer className="flex border-t border-outline-variant pt-4">
-              <Button onClick={requestServo} disabled={servoOpen} className="w-full">
+              <Button onClick={requestServo} disabled={servoPending || mode !== "MANUAL"} className="w-full">
                 <Waves size={16} strokeWidth={1.75} aria-hidden="true" />
-                Buka dispenser (3 detik)
+                {servoPending ? "Mengirim…" : "Buka dispenser (3 detik)"}
               </Button>
             </footer>
           </article>
@@ -336,7 +332,7 @@ export function ControlPanel({
           {confirm?.kind === "servo"
             ? "Servo akan terbuka selama 3 detik untuk mendosis nutrisi, lalu menutup otomatis."
             : confirm?.kind === "pump"
-              ? `Desired state pompa pada ${deviceId} akan diubah menjadi ${confirm.target}. Perangkat mengeksekusi maksimal 5 detik setelah perintah diterima.`
+              ? `Desired state pompa pada ${deviceId} akan diubah menjadi ${confirm.target}. Perangkat mengeksekusi setelah menerima perintah.`
               : ""}
         </p>
       </Modal>
