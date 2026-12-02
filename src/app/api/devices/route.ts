@@ -34,6 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { name, macAddress } = parsed.data;
+  const sensorMode = parsed.data.sensorMode ?? "full";
   const deviceId = parsed.data.deviceId ?? generateDeviceId();
 
   try {
@@ -62,6 +63,7 @@ export async function POST(request: Request): Promise<Response> {
       macAddress,
       apiKeyHash,
       mode: "AUTO",
+      sensorMode,
       desiredPumpState: false,
       createdAt,
     };
@@ -79,6 +81,7 @@ export async function POST(request: Request): Promise<Response> {
           macAddress,
           ownerId: session.id,
           mode: "AUTO",
+          sensorMode,
           createdAt,
         },
         apiKey,

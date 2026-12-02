@@ -1,4 +1,4 @@
-﻿import { Suspense } from "react";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cpu, WifiOff } from "lucide-react";
@@ -96,6 +96,7 @@ async function ControlContent({ searchParams }: ControlPageProps) {
         initialPumpDesired={detail?.desiredPumpState ?? false}
         initialPumpActual={snap?.pumpState ?? "OFF"}
         initialServoState={snap?.servoState ?? "TERTUTUP"}
+        soilOnly={(detail?.sensorMode ?? device.sensorMode ?? "full") === "soil-only"}
       />
     </div>
   );

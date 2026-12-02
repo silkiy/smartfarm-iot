@@ -105,7 +105,7 @@ export function HistoryPanel({ deviceId }: { deviceId: string }) {
     };
   }, [deviceId, range]);
 
-  const water = useMemo(() => points.map((p) => p.waterDistanceCm), [points]);
+  const water = useMemo(() => points.map((p) => p.waterDistanceCm).filter((x): x is number => x != null), [points]);
   const moisture = useMemo(() => points.map((p) => p.soilMoisturePct), [points]);
   const labels = useMemo(() => xLabelsFor(points), [points]);
 

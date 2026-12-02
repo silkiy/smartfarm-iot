@@ -48,9 +48,22 @@ export async function POST(
 
     const { mode, desiredPumpState, triggerServoDose } = parsedBody.data;
 
+    // `soil-only`: NO water sensor -> NO water fail-safe -> pump can never be turned ON; servo ignored.
+    const soilOnly = device.sensorMode === "soil-only";
+
     // Fail-safe: never allow turning the pump ON while the tank is critical.
     const lastWaterDistanceCm = device.lastWaterDistanceCm;
     const tankCritical = typeof lastWaterDistanceCm === "number" && lastWaterDistanceCm > TANK_CRITICAL_CM;
+    if (soilOnly && desiredPumpState === true) {
+      throw new AppError(
+        "Pompa tidak bisa dinyalakan: perangkat `soil-only`, tidak ada sensor level air / fail-safe pompa.",
+        "UNSAFE",
+        409,
+      );
+    }
+    if (soilOnly && triggerServoDose === true) {
+      throw new AppError("Perangkat `soil-only`, servo tidak tersedia.", "UNSAFE", 409);
+    }
     if (desiredPumpState === true && tankCritical) {
       throw new AppError(
         `Pompa tidak bisa dinyalakan: jarak air > ${TANK_CRITICAL_CM} cm (fail-safe).`,

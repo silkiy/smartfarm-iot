@@ -60,9 +60,11 @@ export async function GET(request: Request): Promise<Response> {
     // Fail-safe pump: critical tank forces OFF in all modes; unknown snapshot isn't proof ON.
     const lastWaterDistanceCm = device.lastWaterDistanceCm;
     const tankCritical = typeof lastWaterDistanceCm === "number" && lastWaterDistanceCm > TANK_CRITICAL_CM;
-    const desiredPumpState = !tankCritical && device.desiredPumpState === true;
+    // `soil-only`: NO water sensor -> NO water fail-safe -> **pump always OFF**; servo IoT ignored.
+    const soilOnly = device.sensorMode === "soil-only";
+    const desiredPumpState = !soilOnly && !tankCritical && device.desiredPumpState === true;
 
-    const servoCandidate = isServoTriggerPending(device, previousLastSeenAtMs);
+    const servoCandidate = !soilOnly && isServoTriggerPending(device, previousLastSeenAtMs);
 
     // Atomic claim: only one concurrent poll can flip `lastSeenAt` for this `desiredServoTriggerAt`.
     const filter: Record<string, unknown> = {

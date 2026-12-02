@@ -4,6 +4,13 @@ import { calculateWaterLevelPct } from "@/lib/water-level";
 
 export type DeviceMode = "AUTO" | "MANUAL";
 
+/**
+ * Which sensors a device has. `full` = water-level (`waterDistanceCm`) + soil + actuators;
+ * `soil-only` = ONLY soil moisture. In `soil-only`, `waterDistanceCm`/`waterLevelPct`/`TANK_*`
+ * are unavailable; **no water fail-safe**; **pump forced OFF**; servo IoT ignored. `MEDIA_DRY` kept.
+ */
+export type SensorMode = "full" | "soil-only";
+
 /** ESP32 pump actual state (`ON`/`OFF`). */
 export type PumpState = "ON" | "OFF";
 
@@ -19,13 +26,15 @@ export type DeviceDocument = {
   macAddress?: string;
   apiKeyHash?: string;
   mode?: DeviceMode;
+  /** `full` default; `soil-only` = only soil moisture sensor; no water fail-safe; pump OFF. */
+  sensorMode?: SensorMode;
   desiredPumpState?: boolean;
   /** One-shot servo command timestamp; server clears on next telemetry ack. */
   desiredServoTriggerAt?: Date | string | number | null;
   createdAt?: Date;
   lastSeenAt?: Date | string | null;
   /** Latest telemetry snapshot (`PANDUAN.md` §5.1); server-set, optional. */
-  lastWaterDistanceCm?: number;
+  lastWaterDistanceCm?: number | null;
   lastSoilMoisturePct?: number;
   lastPumpState?: PumpState;
   lastServoState?: ServoState;
@@ -38,6 +47,7 @@ export type DeviceListItem = {
   name: string | null;
   macAddress: string | null;
   mode: DeviceMode;
+  sensorMode: SensorMode;
   status: DeviceStatus;
   lastSeenAt: string | null;
   createdAt: string | null;
@@ -93,6 +103,7 @@ export function toDeviceListItem(
     name: device.name ?? null,
     macAddress: device.macAddress ?? null,
     mode: device.mode ?? "AUTO",
+    sensorMode: device.sensorMode ?? "full",
     status: computeDeviceStatus(lastSeen, now),
     lastSeenAt: lastSeen ? new Date(lastSeen).toISOString() : null,
     createdAt: device.createdAt ? new Date(device.createdAt).toISOString() : null,

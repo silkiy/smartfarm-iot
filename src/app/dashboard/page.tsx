@@ -154,7 +154,7 @@ async function DashboardOverview() {
   ]);
 
   const snap = detail?.snapshot;
-  const waterSeries = history.map((p) => p.waterDistanceCm);
+  const waterSeries = history.map((p) => p.waterDistanceCm).filter((x): x is number => x != null);
   const moistureSeries = history.map((p) => p.soilMoisturePct);
   const xLabels = chartXLabels(history);
   const latestTelemetry = history.length ? history[history.length - 1] : null;

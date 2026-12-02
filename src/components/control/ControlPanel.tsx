@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { FlaskConical, Power, Settings2, ShieldAlert, Waves } from "lucide-react";
@@ -23,6 +23,7 @@ type ControlPanelProps = {
   initialPumpDesired?: boolean;
   initialPumpActual?: PumpState;
   initialServoState?: ServoState;
+  soilOnly?: boolean;
 };
 
 const AUTOMATION_RULES = [
@@ -48,6 +49,7 @@ export function ControlPanel({
   initialPumpDesired = false,
   initialPumpActual = "OFF",
   initialServoState = "TERTUTUP",
+  soilOnly = false,
 }: ControlPanelProps) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const [pumpDesired, setPumpDesired] = useState<PumpState>(initialPumpDesired ? "ON" : "OFF");
@@ -122,7 +124,7 @@ export function ControlPanel({
     }
   }
 
-  const pumpLocked = mode !== "MANUAL" || pumpPending !== null || tankCritical;
+  const pumpLocked = soilOnly || mode !== "MANUAL" || pumpPending !== null || tankCritical;
 
   return (
     <div className="flex flex-col gap-6">

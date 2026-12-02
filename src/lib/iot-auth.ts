@@ -11,11 +11,13 @@ const deviceDocumentSchema = z.object({
   deviceId: z.string().trim().min(1).max(64),
   ownerId: z.string().trim().min(1),
   mode: z.enum(["AUTO", "MANUAL"]).optional(),
+  /** `full` default; `soil-only` = no water sensor; **pump OFF**; no `TANK_*`. */
+  sensorMode: z.enum(["full", "soil-only"]).optional(),
   desiredPumpState: z.boolean().optional(),
   /** One-shot servo command timestamp (`PANDUAN.md` §5.1), not auth secret. */
   desiredServoTriggerAt: z.union([z.date(), z.string(), z.number(), z.null()]).optional(),
   /** Latest telemetry snapshot for fail-safe + control, not auth secret. */
-  lastWaterDistanceCm: z.number().optional(),
+  lastWaterDistanceCm: z.number().nullable().optional(),
   lastSoilMoisturePct: z.number().optional(),
   lastPumpState: z.enum(["ON", "OFF"]).optional(),
   lastServoState: z.enum(["TERBUKA", "TERTUTUP"]).optional(),

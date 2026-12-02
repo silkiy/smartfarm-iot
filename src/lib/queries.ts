@@ -118,6 +118,7 @@ export async function getAdminOverviewData(): Promise<AdminOverview> {
     name: device.name ?? null,
     macAddress: device.macAddress ?? null,
     mode: device.mode ?? "AUTO",
+    sensorMode: device.sensorMode ?? "full",
     status: computeDeviceStatus(device.lastSeenAt ?? null, now),
     lastSeenAt: isoOrNull(device.lastSeenAt),
     createdAt: isoOrNull(device.createdAt),

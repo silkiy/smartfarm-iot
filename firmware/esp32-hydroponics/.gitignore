@@ -1,0 +1,5 @@
+# never commit secrets
+config.h
+.pio/
+.vscode/
+*.bin

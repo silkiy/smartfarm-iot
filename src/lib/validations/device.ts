@@ -14,6 +14,8 @@ export const createDeviceSchema = z.object({
   name: z.string().trim().min(1, { error: "Nama perangkat wajib diisi" }).max(100),
   deviceId: deviceIdParamSchema.optional(),
   macAddress: z.string().trim().regex(MAC_ADDRESS_REGEX, { error: "Format MAC harus AA:BB:CC:DD:EE:FF" }),
+  // `full` default; `soil-only` = only soil moisture; no water fail-safe; pump OFF. Server-set, not trusted for safety.
+  sensorMode: z.enum(["full", "soil-only"]).optional(),
 });
 
 export type CreateDeviceInput = z.infer<typeof createDeviceSchema>;

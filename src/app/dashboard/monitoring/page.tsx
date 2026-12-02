@@ -89,10 +89,11 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
   ]);
 
   const snap = detail?.snapshot;
-  const hasTelemetry = snap?.waterDistanceCm != null || snap?.soilMoisturePct != null;
   const mode = detail?.mode ?? device.mode;
+  const soilOnly = (detail?.sensorMode ?? device.sensorMode ?? "full") === "soil-only";
+  const hasTelemetry = (snap?.waterDistanceCm != null && !soilOnly) || snap?.soilMoisturePct != null;
 
-  const waterSeries = history.map((p) => p.waterDistanceCm);
+  const waterSeries = history.map((p) => p.waterDistanceCm).filter((x): x is number => x != null);
   const moistureSeries = history.map((p) => p.soilMoisturePct);
   const labels = xLabelsFor(history);
   const latestTelemetry = history.length ? history[history.length - 1] : null;
@@ -159,12 +160,14 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
         </div>
       </section>
 
-      <section aria-label="Metrik pemantauan" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard
-          label="Level Air Tandon"
-                    value={snap?.waterDistanceCm != null ? `${snap.waterDistanceCm.toFixed(1)} cm` : "—"}
-          detail={snap?.waterLevelPct != null ? `${Math.round(snap.waterLevelPct)}% kapasitas` : "Belum ada data"}
-        />
+      <section aria-label="Metrik pemantauan" className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", soilOnly ? "xl:grid-cols-4" : "xl:grid-cols-5")}>
+        {!soilOnly ? (
+          <MetricCard
+            label="Level Air Tandon"
+            value={snap?.waterDistanceCm != null ? `${snap.waterDistanceCm.toFixed(1)} cm` : "—"}
+            detail={snap?.waterLevelPct != null ? `${Math.round(snap.waterLevelPct)}% kapasitas` : "Belum ada data"}
+          />
+        ) : null}
         <MetricCard
           label="Kelembapan Media"
                     value={snap?.soilMoisturePct != null ? `${Math.round(snap.soilMoisturePct)}%` : "—"}
@@ -176,11 +179,13 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
           valueClassName="text-success"
           detail={`Desired: ${detail?.desiredPumpState ? "ON" : "OFF"} · Actual: ${snap?.pumpState ?? "—"}`}
         />
-        <MetricCard
-          label="Servo Nutrisi"
-          value={snap?.servoState ?? "—"}
-          detail="Katup servo"
-        />
+        {!soilOnly ? (
+          <MetricCard
+            label="Servo Nutrisi"
+            value={snap?.servoState ?? "—"}
+            detail="Katup servo"
+          />
+        ) : null}
         <MetricCard
           label="Mode Operasi"
           value={<Badge tone="primary">{mode}</Badge>}

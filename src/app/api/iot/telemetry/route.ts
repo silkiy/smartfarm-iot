@@ -19,17 +19,22 @@ const MAX_TELEMETRY_BODY_BYTES = 4_096;
 const IOT_RATE_LIMIT = 120;
 const IOT_RATE_WINDOW_MS = 60_000;
 
-/** `PANDUAN.md` §5.2 `telemetry`; server-set `ownerId`/`recordedAt`/`waterLevelPct`. */
+/** `PANDUAN.md` §5.2 `telemetry`; server-set `ownerId`/`recordedAt`/`waterLevelPct`. `soil-only` omits water. */
 type TelemetryDocument = {
   deviceId: string;
   ownerId: string;
-  waterDistanceCm: number;
-  waterLevelPct: number;
+  /** `null` in `soil-only`. */
+  waterDistanceCm: number | null;
+  /** `null` in `soil-only`. */
+  waterLevelPct: number | null;
   soilMoisturePct: number;
+  /** `OFF` in `soil-only`. */
   pumpState: "ON" | "OFF";
   servoState: "TERBUKA" | "TERTUTUP";
   mode: "AUTO" | "MANUAL";
   recordedAt: Date;
+  /** `true` when only soil moisture; no `waterDistanceCm`/`TANK_*`. */
+  soilOnly?: boolean;
 };
 
 function byteLength(text: string): number {
@@ -129,33 +134,53 @@ export async function POST(request: Request): Promise<Response> {
 
     const payload = parsed.data;
     const recordedAt = new Date(); // server UTC; device time ignored
-    const waterLevelPct = calculateWaterLevelPct(payload.waterDistanceCm); // server; ESP32 value ignored
+
+    // `soil-only` is decided SERVER-side from the device + payload; NEVER trust a soil-only flag to unlock safety.
+    // A `full` device cannot lose water fail-safe by sending `soilOnly:true`; we also cannot create water data we don't have.
+    const soilOnly = ("soilOnly" in payload && payload.soilOnly === true) || device.sensorMode === "soil-only";
+
+    // FULL telemetry requires `waterDistanceCm`; SOIL-ONLY does not. Never fabricate `waterDistanceCm=0`.
+    const full = soilOnly ? null : (payload as { waterDistanceCm: number; pumpState: "ON" | "OFF"; servoState: "TERBUKA" | "TERTUTUP"; mode: "AUTO" | "MANUAL" });
+    const waterDistanceCm = full ? full.waterDistanceCm : null;
+    const waterLevelPct = full ? calculateWaterLevelPct(full.waterDistanceCm) : null; // server; ESP32 value ignored
+    const pumpState = soilOnly ? "OFF" : full?.pumpState ?? "OFF"; // soil-only: pump forced OFF
+    const servoState = soilOnly ? "TERTUTUP" : full?.servoState ?? "TERTUTUP";
+    const mode = soilOnly ? payload.mode ?? device.mode ?? "AUTO" : full?.mode ?? "AUTO";
 
     const telemetry: TelemetryDocument = {
       deviceId: device.deviceId,
       ownerId: device.ownerId, // server; ESP32 ownerId ignored
-      waterDistanceCm: payload.waterDistanceCm,
+      waterDistanceCm,
       waterLevelPct,
       soilMoisturePct: payload.soilMoisturePct,
-      pumpState: payload.pumpState,
-      servoState: payload.servoState,
-      mode: payload.mode, // reported current mode; not trusted for safety; `devices.mode` not overwritten
+      pumpState,
+      servoState,
+      mode,
       recordedAt,
+      soilOnly,
     };
 
     await db.collection<TelemetryDocument>(TELEMETRY_COLLECTION).insertOne(telemetry);
 
+    const snapshot: Record<string, unknown> = {
+      lastSoilMoisturePct: payload.soilMoisturePct,
+      lastPumpState: pumpState,
+      lastServoState: servoState,
+      lastSeenAt: recordedAt,
+    };
+    if (soilOnly) {
+      // no water sensor; clear water snapshot; **pump forced OFF**; **no water fail-safe** in soil-only
+      snapshot.lastWaterDistanceCm = null;
+      snapshot.desiredPumpState = false;
+    } else {
+      snapshot.lastWaterDistanceCm = waterDistanceCm;
+    }
+
     const deviceUpdate = await db.collection<DeviceDocument>(DEVICES_COLLECTION).updateOne(
       { deviceId: device.deviceId, ownerId: device.ownerId },
       {
-        $set: {
-          lastWaterDistanceCm: payload.waterDistanceCm,
-          lastSoilMoisturePct: payload.soilMoisturePct,
-          lastPumpState: payload.pumpState,
-          lastServoState: payload.servoState,
-          lastSeenAt: recordedAt,
-        },
-        // D5 consume-once + acknowledge on next telemetry; no servo re-trigger every polling.
+        $set: snapshot,
+        // D5 consume-once + acknowledge on next telemetry; no servo re-trigger every polling. (soil-only never sets servo.)
         $unset: { desiredServoTriggerAt: "" },
       },
     );
@@ -165,14 +190,15 @@ export async function POST(request: Request): Promise<Response> {
       return apiFailure("INTERNAL_ERROR", "Terjadi kesalahan. Coba lagi.", 500);
     }
 
-    // Task 10: atomic alert dedupe; no read-then-write. `ownerId`/`deviceId` server-set.
+    // Alerts: full -> TANK_* + MEDIA_DRY; soil-only -> MEDIA_DRY only. atomic dedupe; `ownerId`/`deviceId` server-set.
     await evaluateAndPersistAlerts({
       db,
       ownerId: device.ownerId,
       deviceId: device.deviceId,
-      waterDistanceCm: payload.waterDistanceCm,
+      waterDistanceCm: soilOnly ? undefined : (waterDistanceCm ?? undefined),
       soilMoisturePct: payload.soilMoisturePct,
       now: recordedAt,
+      soilOnly,
     });
 
     // Compact success; no `apiKeyHash`, `apiKey`, `passwordHash`, raw secrets.
@@ -181,6 +207,7 @@ export async function POST(request: Request): Promise<Response> {
         deviceId: device.deviceId,
         recordedAt: recordedAt.toISOString(),
         waterLevelPct,
+        soilOnly,
       },
       200,
     );

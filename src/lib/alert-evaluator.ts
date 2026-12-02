@@ -37,6 +37,16 @@ export type TelemetryAlertInput = {
   soilMoisturePct: number;
 };
 
+/** `soil-only` pure rules: only `MEDIA_DRY` (`soilMoisturePct < 30`); no `TANK_*`. */
+export function evaluateSoilOnlyAlerts(input: { soilMoisturePct: number }): AlertCandidate[] {
+  const { soilMoisturePct } = input;
+  if (!Number.isFinite(soilMoisturePct)) return [];
+  if (soilMoisturePct < MEDIA_DRY_PCT) {
+    return [{ type: "MEDIA_DRY", severity: "WARNING", message: `Kelembapan media tanam di bawah ambang ${MEDIA_DRY_PCT}%.` }];
+  }
+  return [];
+}
+
 /**
  * Pure alert rules (`todo.md` Task 10; `PANDUAN.md` §4.1; `AGENT.md` §5).
  *
@@ -92,12 +102,17 @@ export async function evaluateAndPersistAlerts(args: {
   db: Db;
   ownerId: string;
   deviceId: string;
-  waterDistanceCm: number;
+  /** `undefined` in `soil-only` mode; no `TANK_*` alerts then. */
+  waterDistanceCm?: number;
   soilMoisturePct: number;
   now: Date;
+  /** `soil-only`: only `MEDIA_DRY`; no `TANK_LOW`/`TANK_CRITICAL`. */
+  soilOnly?: boolean;
 }): Promise<void> {
-  const { db, ownerId, deviceId, waterDistanceCm, soilMoisturePct, now } = args;
-  const candidates = evaluateAlerts({ waterDistanceCm, soilMoisturePct });
+  const { db, ownerId, deviceId, waterDistanceCm, soilMoisturePct, now, soilOnly } = args;
+  const candidates = soilOnly
+    ? evaluateSoilOnlyAlerts({ soilMoisturePct })
+    : evaluateAlerts({ waterDistanceCm: waterDistanceCm ?? Number.NaN, soilMoisturePct });
   const collection = db.collection<AlertDocument>(ALERTS_COLLECTION);
 
   await Promise.all(
