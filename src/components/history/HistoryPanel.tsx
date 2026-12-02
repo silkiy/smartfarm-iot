@@ -7,6 +7,7 @@ import { cardClass } from "@/components/ui/styles";
 import { apiSend } from "@/lib/api-client";
 import type { TelemetryView } from "@/lib/telemetry";
 import type { HistoryRange } from "@/lib/telemetry-history";
+import { formatTelemetryLog } from "@/lib/telemetry-log";
 
 const RANGES: Array<{ value: HistoryRange; label: string }> = [
   { value: "1h", label: "1 jam" },
@@ -111,6 +112,8 @@ export function HistoryPanel({ deviceId }: { deviceId: string }) {
   const waterMin = water.length ? Math.min(...water) : 0;
   const waterMax = water.length ? Math.max(...water) : 0;
   const moistureAvg = moisture.length ? moisture.reduce((t, v) => t + v, 0) / moisture.length : 0;
+  const latestTelemetry = points.length ? points[points.length - 1] : null;
+  const lastLine = latestTelemetry ? formatTelemetryLog(latestTelemetry) : null;
 
   const pumpLog = useMemo(
     () => deriveTransitions(points, (p) => p.pumpState, (v) => `Pompa ${v}`).slice(0, 5),
@@ -165,6 +168,21 @@ export function HistoryPanel({ deviceId }: { deviceId: string }) {
           {error}
         </p>
       ) : null}
+
+      <section className={cn(cardClass, "flex flex-col gap-3 p-5")} aria-labelledby="history-last-line-title">
+        <header className="flex items-center justify-between gap-2">
+          <h3 id="history-last-line-title" className="font-headline text-base font-semibold text-on-surface">
+            Last line
+          </h3>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+            sama untuk WiFi &amp; USB
+          </span>
+        </header>
+        <p className="break-words rounded-md border border-outline-variant bg-surface-container-low p-3 font-mono text-xs leading-relaxed text-on-surface-variant">
+          {lastLine ?? "—"}
+        </p>
+        <p className="text-xs text-on-surface-variant">Log sama dari telemetri database; hanya koneksi berbeda.</p>
+      </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>

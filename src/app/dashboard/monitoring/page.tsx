@@ -17,6 +17,7 @@ import { TrendChart } from "@/components/dashboard/TrendChart";
 import { DeviceSwitcher } from "@/components/layout/DeviceSwitcher";
 import { cardClass, monoClass } from "@/components/ui/styles";
 import type { TelemetryView } from "@/lib/telemetry";
+import { formatTelemetryLog } from "@/lib/telemetry-log";
 
 export const metadata: Metadata = { title: "Monitoring" };
 
@@ -94,6 +95,8 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
   const waterSeries = history.map((p) => p.waterDistanceCm);
   const moistureSeries = history.map((p) => p.soilMoisturePct);
   const labels = xLabelsFor(history);
+  const latestTelemetry = history.length ? history[history.length - 1] : null;
+  const lastLine = latestTelemetry ? formatTelemetryLog(latestTelemetry) : null;
   const lastWater = waterSeries.length ? waterSeries[waterSeries.length - 1].toFixed(1) : null;
   const lastMoisture = moistureSeries.length ? moistureSeries[moistureSeries.length - 1].toFixed(0) : null;
 
@@ -192,6 +195,21 @@ async function MonitoringContent({ searchParams }: MonitoringPageProps) {
           description="Perangkat terdaftar tetapi belum mengirim pembacaan. Data akan muncul otomatis saat telemetri masuk."
         />
       ) : null}
+
+      <section className={cn(cardClass, "flex flex-col gap-3 p-5")} aria-labelledby="monitoring-last-line-title">
+        <header className="flex items-center justify-between gap-2">
+          <h3 id="monitoring-last-line-title" className="font-headline text-base font-semibold text-on-surface">
+            Last line
+          </h3>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+            sama untuk WiFi &amp; USB
+          </span>
+        </header>
+        <p className={cn(monoClass, "break-words rounded-md border border-outline-variant bg-surface-container-low p-3 text-xs leading-relaxed")}>
+          {lastLine ?? "—"}
+        </p>
+        <p className="text-xs text-on-surface-variant">Log sama dari telemetri database; hanya koneksi berbeda.</p>
+      </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <article className={cn(cardClass, "flex flex-col gap-3 p-5")}>

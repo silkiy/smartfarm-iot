@@ -23,6 +23,7 @@ const TELEMETRY_PROJECTION = {
   servoState: 1,
   mode: 1,
   recordedAt: 1,
+  soilOnly: 1,
 } as const;
 
 function isoOrNull(value: Date | string | null | undefined): string | null {
