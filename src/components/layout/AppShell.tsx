@@ -7,6 +7,7 @@ import { signOut } from "next-auth/react";
 import {
   Activity,
   Bell,
+  Cable,
   ChevronRight,
   Cpu,
   History,
@@ -40,6 +41,7 @@ type NavItem = {
 const PRIMARY_NAV: NavItem[] = [
   { href: "/dashboard", label: "Ringkasan", icon: LayoutDashboard },
   { href: "/dashboard/devices", label: "Perangkat", icon: Cpu },
+  { href: "/dashboard/usb-soil", label: "USB tanpa WiFi", icon: Cable },
   { href: "/dashboard/monitoring", label: "Monitoring", icon: Activity },
   { href: "/dashboard/control", label: "Kontrol", icon: SlidersHorizontal },
   { href: "/dashboard/history", label: "Riwayat", icon: History },
@@ -54,6 +56,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard/history": "Riwayat & Log",
   "/dashboard/alerts": "Peringatan",
   "/dashboard/admin": "Administrasi",
+  "/dashboard/usb-soil": "Koneksi USB",
 };
 
 function isActive(pathname: string, href: string): boolean {
